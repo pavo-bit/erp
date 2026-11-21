@@ -10,6 +10,20 @@ import request from "supertest";
 import { Role } from "@prisma/client";
 import { createTestApp, createTestUser, getTestPrisma } from "../helpers/testApp";
 
+interface SessionEnrollmentChartRow {
+  session: string;
+  studentCount: number;
+}
+
+interface PaymentActivityChartRow {
+  month: string;
+  received: number;
+  refunded: number;
+  net: number;
+  receivedTransactions: number;
+  refundedTransactions: number;
+}
+
 describe("School dashboard charts API", { timeout: 30000 }, () => {
   const app = createTestApp();
   const db = getTestPrisma();
@@ -189,10 +203,10 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
     expect(response.body.data.currency).toBe("INR");
     expect(response.body.data.timeZone).toBe("Asia/Kolkata");
 
-    const sessions = response.body.data.studentEnrollmentsBySession;
+    const sessions = response.body.data.studentEnrollmentsBySession as SessionEnrollmentChartRow[];
     expect(sessions).toHaveLength(2);
-    expect(sessions.find((item: any) => item.session === sessionAOldName)?.studentCount).toBe(2);
-    expect(sessions.find((item: any) => item.session === sessionACurrentName)?.studentCount).toBe(1);
+    expect(sessions.find((item) => item.session === sessionAOldName)?.studentCount).toBe(2);
+    expect(sessions.find((item) => item.session === sessionACurrentName)?.studentCount).toBe(1);
 
     const currentMonth = new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Kolkata",
@@ -200,7 +214,7 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
       month: "2-digit",
     }).formatToParts(new Date());
     const monthKey = `${currentMonth.find((part) => part.type === "year")?.value}-${currentMonth.find((part) => part.type === "month")?.value}`;
-    const activity = response.body.data.paymentActivityByMonth.find((item: any) => item.month === monthKey);
+    const activity = (response.body.data.paymentActivityByMonth as PaymentActivityChartRow[]).find((item) => item.month === monthKey);
 
     expect(response.body.data.paymentActivityByMonth).toHaveLength(12);
     expect(activity.received).toBe(1500);
@@ -226,7 +240,7 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
       month: "2-digit",
     }).formatToParts(new Date());
     const monthKey = `${currentMonth.find((part) => part.type === "year")?.value}-${currentMonth.find((part) => part.type === "month")?.value}`;
-    const activity = response.body.data.paymentActivityByMonth.find((item: any) => item.month === monthKey);
+    const activity = (response.body.data.paymentActivityByMonth as PaymentActivityChartRow[]).find((item) => item.month === monthKey);
 
     expect(activity.received).toBe(3000);
     expect(activity.refunded).toBe(0);
