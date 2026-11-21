@@ -326,6 +326,7 @@ jobs:
   frontend-build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         app: [erp-admin, super-admin, teacher-portal, parent-portal, payment-portal, student-portal, saas-frontend]
     defaults:

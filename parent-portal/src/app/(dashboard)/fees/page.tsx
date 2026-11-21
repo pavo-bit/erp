@@ -15,6 +15,7 @@ export interface InvoiceItem {
   remainingAmount?: number;
   amountPaid?: number;
   dueDate?: string;
+  paidDate?: string;
   receiptNo?: string;
   currency?: string;
   createdAt?: string;
@@ -185,19 +186,23 @@ export default function FeesPage() {
                       <div className="text-sm text-slate-500 flex items-center space-x-2 mt-2">
                         <span className="font-mono text-xs bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded">{inv.id}</span>
                         <span>•</span>
-                        <span>{inv.status === 'PAID' ? `Paid on ${new Date(inv.paidDate).toLocaleDateString()}` : `Due by ${new Date(inv.dueDate).toLocaleDateString()}`}</span>
+                        <span>
+                          {inv.status === 'PAID'
+                            ? `Paid on ${inv.paidDate ? new Date(inv.paidDate).toLocaleDateString() : 'Record Synced'}`
+                            : `Due by ${inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : 'Immediate'}`}
+                        </span>
                       </div>
                     </div>
 
                     <div className="flex flex-col sm:items-end">
-                      <div className="text-2xl font-black mb-3 text-slate-900 dark:text-white">₹{(inv.amount).toLocaleString()}</div>
+                      <div className="text-2xl font-black mb-3 text-slate-900 dark:text-white">₹{(inv.amount || 0).toLocaleString()}</div>
                       {inv.status === 'PAID' ? (
                         <button className="flex items-center text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 transition-colors">
                           <Receipt size={16} className="mr-1.5" /> View Receipt
                         </button>
                       ) : (
                         <button 
-                          onClick={() => handlePayment(inv.amount, inv.id)} 
+                          onClick={() => handlePayment(inv.amount || 0, inv.id)} 
                           disabled={payingId === inv.id}
                           className="px-6 py-2.5 bg-gradient-to-r from-slate-900 to-slate-800 dark:from-indigo-600 dark:to-blue-600 hover:from-slate-800 hover:to-slate-700 dark:hover:from-indigo-500 dark:hover:to-blue-500 text-white rounded-xl text-sm font-bold flex items-center shadow-lg shadow-slate-900/20 dark:shadow-indigo-500/25 transition-all active:scale-95 disabled:opacity-70"
                         >
