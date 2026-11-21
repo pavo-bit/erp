@@ -173,9 +173,9 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   }
 
   const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
+  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : undefined;
 
-  let token = audienceCookie || bearerToken;
+  let token: string | undefined = audienceCookie || bearerToken;
 
   if (!token) {
     // Cross-cookie check: did caller provide ONLY the opposite portal's cookie?
@@ -195,12 +195,12 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     }
 
     // Fallback for legacy clients / test harnesses sending generic access_token cookie
-    if (req.cookies?.access_token) {
-      token = req.cookies.access_token;
-    } else {
-      res.status(401).json({ success: false, error: "Unauthorized — please log in" });
-      return;
-    }
+    token = req.cookies?.access_token;
+  }
+
+  if (!token) {
+    res.status(401).json({ success: false, error: "Unauthorized — please log in" });
+    return;
   }
 
   // Try new access token verification first
