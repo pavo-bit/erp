@@ -222,7 +222,7 @@ router.post('/impersonate/:schoolId/end', requireRole(Role.SUPER_ADMIN), async (
     });
     
     // Add to Redis blocklist
-    const token = req.headers.authorization?.split(' ')[1] || req.cookies?.access_token;
+    const token = req.headers.authorization?.split(' ')[1] || req.cookies?.platform_access_token || req.cookies?.school_access_token || req.cookies?.access_token;
     if (token) {
       const { verifyAccessToken, hashToken } = await import('../../lib/tokens');
       const payload = verifyAccessToken(token);
@@ -236,6 +236,8 @@ router.post('/impersonate/:schoolId/end', requireRole(Role.SUPER_ADMIN), async (
     
     const cookieOptions = (await import('../../lib/tokens')).getAccessTokenCookieOptions();
     res.clearCookie("access_token", cookieOptions);
+    res.clearCookie("platform_access_token", cookieOptions);
+    res.clearCookie("school_access_token", cookieOptions);
     
     res.json({ success: true, message: 'Impersonation ended successfully' });
   } catch (error: any) {

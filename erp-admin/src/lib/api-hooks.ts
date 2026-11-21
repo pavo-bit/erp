@@ -42,6 +42,9 @@ const fetcher = async (url: string) => {
     throw new Error(error.error || "Request failed");
   }
   const data = await res.json();
+  if (data && typeof data === "object" && "data" in data && "pagination" in data) {
+    return data;
+  }
   return data.data ?? data;
 };
 

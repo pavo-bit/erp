@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    fetch("/api/v1/auth/me", { credentials: "include" })
+    fetch("/api/v1/auth/me", { credentials: "include", headers: { "X-Portal": "super-admin" } })
       .then(r => { const token = r.headers.get("X-CSRF-Token"); if (token) window.sessionStorage.setItem("csrfToken", token); return r.ok ? r.json() : null; })
       .then(data => {
         if (data?.data?.role === "SUPER_ADMIN") setUser(data.data);

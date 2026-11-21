@@ -137,21 +137,45 @@ export function verifyToken(token: string): TokenPayload | null {
  * Legacy "auth_token" cookie is permanently deleted.
  */
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
-  const isPlatformRoute = req.originalUrl?.includes("/platform") || req.baseUrl?.includes("/platform");
+  const portalHeader = req.headers["x-portal"] ? String(req.headers["x-portal"]).toLowerCase() : undefined;
+  const referer = req.headers.referer || req.headers.origin || "";
+
+  let isPlatformRoute = Boolean(
+    req.originalUrl?.includes("/platform") ||
+    req.baseUrl?.includes("/platform") ||
+    req.originalUrl?.includes("/saas") ||
+    req.baseUrl?.includes("/saas")
+  );
+
+  // If request arrives from a platform or school portal context, resolve audience accordingly
+  if (portalHeader === "super-admin" || portalHeader === "platform" || referer.includes(":3001") || referer.includes("super-admin")) {
+    isPlatformRoute = true;
+  } else if (portalHeader === "erp-admin" || referer.includes(":3000") || referer.includes("erp-admin")) {
+    isPlatformRoute = false;
+  }
+
+  const isDualAudienceRoute =
+    Boolean(req.originalUrl?.includes("/auth/me") || req.baseUrl?.includes("/auth/me")) &&
+    !portalHeader &&
+    !referer.includes(":3000") &&
+    !referer.includes(":3001");
+
   const expectedAudience: "PLATFORM" | "SCHOOL" = isPlatformRoute ? "PLATFORM" : "SCHOOL";
 
   // Auth middleware reads only the cookie of the route's audience
-  const audienceCookie = isPlatformRoute
-    ? req.cookies?.platform_access_token
-    : req.cookies?.school_access_token;
+  let audienceCookie: string | undefined;
+  if (isDualAudienceRoute) {
+    audienceCookie = req.cookies?.school_access_token || req.cookies?.platform_access_token;
+  } else {
+    audienceCookie = isPlatformRoute
+      ? req.cookies?.platform_access_token
+      : req.cookies?.school_access_token;
+  }
 
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
 
-  // Fallback to generic access_token if present (backward compatibility)
-  const genericAccessToken = req.cookies?.access_token;
-
-  const token = audienceCookie || bearerToken || genericAccessToken;
+  const token = audienceCookie || bearerToken;
 
   if (!token) {
     // Cross-cookie check: did caller provide ONLY the opposite portal's cookie?
@@ -159,7 +183,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       ? req.cookies?.school_access_token
       : req.cookies?.platform_access_token;
 
-    if (crossCookie) {
+    if (crossCookie && !isDualAudienceRoute) {
       wrongPortalDenialsTotal.inc();
       res.status(403).json({
         success: false,
@@ -356,6 +380,17 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
         error: "WRONG_PORTAL",
         code: "WRONG_PORTAL",
         message: "Forbidden — invalid audience. Expected PLATFORM credentials",
+      });
+      return;
+    }
+
+    if (!isPlatformRoute && !isDualAudienceRoute && req.user?.aud === "PLATFORM" && req.user.role !== "SUPPORT_READONLY") {
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({
+        success: false,
+        error: "WRONG_PORTAL",
+        code: "WRONG_PORTAL",
+        message: "Forbidden — invalid audience. Expected SCHOOL credentials",
       });
       return;
     }

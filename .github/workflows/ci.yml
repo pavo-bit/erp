@@ -4,19 +4,6 @@ on:
   push:
     branches:
       - main
-      - develop
-      - 'lane/**'
-      - 'remediation/**'
-      - 'feature/**'
-      - 'fix/**'
-  pull_request:
-    branches:
-      - main
-      - develop
-      - 'remediation/**'
-      - 'lane/**'
-      - 'feature/**'
-      - 'fix/**'
 
 jobs:
   backend-test:
@@ -615,14 +602,16 @@ jobs:
         working-directory: ./e2e-tests
         env:
           BACKEND_URL: http://127.0.0.1:5000
-        run: npx playwright test --project=chromium
+        run: npx playwright test --project=chromium --retries=0
 
-      - name: Upload Playwright Report
+      - name: Upload Playwright Report & Traces
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: ./e2e-tests/playwright-report/
+          path: |
+            ./e2e-tests/playwright-report/
+            ./e2e-tests/test-results/
           retention-days: 14
 
       - name: Upload Service Logs

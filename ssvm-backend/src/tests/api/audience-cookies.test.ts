@@ -207,5 +207,44 @@ describe("Block M Task 2 — Audience Cookie Separation & Portal Security", () =
       expect(res.status).toBe(403);
       expect(res.body.code).toBe("WRONG_PORTAL");
     });
+
+    it("rejects platform cookie sent alone to school route with 403 WRONG_PORTAL", async () => {
+      const res = await request(app)
+        .get("/api/v1/students")
+        .set("Cookie", [platformCookie]);
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("WRONG_PORTAL");
+    });
+
+    it("rejects Bearer token with aud: 'PLATFORM' on school route with 403 WRONG_PORTAL", async () => {
+      const token = platformCookie.replace("platform_access_token=", "");
+
+      const res = await request(app)
+        .get("/api/v1/students")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("WRONG_PORTAL");
+    });
+
+    it("rejects platform cookie when accessing /auth/me with X-Portal: erp-admin", async () => {
+      const res = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Cookie", [platformCookie])
+        .set("X-Portal", "erp-admin");
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("WRONG_PORTAL");
+    });
+
+    it("allows school cookie on school route", async () => {
+      const res = await request(app)
+        .get("/api/v1/students")
+        .set("Cookie", [schoolCookie]);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toBeDefined();
+    });
   });
 });

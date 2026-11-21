@@ -28,7 +28,7 @@ test.describe('Admissions to Invoicing Critical Flow', () => {
     await page.waitForURL('**/admin/students');
 
     // Click the header "Add Student" action to open the enrollment drawer
-    await page.getByRole('button', { name: 'Add Student' }).click();
+    await page.getByTestId('header-add-student-btn').click();
     await expect(page.getByText('Register New Student')).toBeVisible();
 
     // Fill the official enrollment form

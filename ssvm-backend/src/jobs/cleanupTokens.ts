@@ -12,17 +12,26 @@ import logger from "../lib/logger";
 export async function cleanupExpiredTokens(): Promise<void> {
   try {
     const prisma = getTrustedPrisma("SESSION_MANAGEMENT");
-    const result = await prisma.refreshToken.deleteMany({
-      where: {
-        OR: [
-          { expiresAt: { lt: new Date() } },
-          { revokedAt: { not: null }, createdAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
-        ],
-      },
-    });
+    let count = 0;
+    try {
+      const rows = await prisma.$queryRaw<Array<{ cleanup_expired_refresh_tokens: number }>>`
+        SELECT cleanup_expired_refresh_tokens();
+      `;
+      count = rows[0]?.cleanup_expired_refresh_tokens ?? 0;
+    } catch {
+      const res = await prisma.refreshToken.deleteMany({
+        where: {
+          OR: [
+            { expiresAt: { lt: new Date() } },
+            { revokedAt: { not: null }, createdAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+          ],
+        },
+      });
+      count = res.count;
+    }
 
-    if (result.count > 0) {
-      logger.info({ deleted: result.count }, "Cleaned up expired/revoked refresh tokens");
+    if (count > 0) {
+      logger.info({ deleted: count }, "Cleaned up expired/revoked refresh tokens");
     }
   } catch (err) {
     logger.error({ err }, "Failed to cleanup expired tokens");
@@ -35,17 +44,26 @@ export async function cleanupExpiredTokens(): Promise<void> {
 export async function cleanupExpiredOTPs(): Promise<void> {
   try {
     const prisma = getTrustedPrisma("SESSION_MANAGEMENT");
-    const result = await prisma.oTP.deleteMany({
-      where: {
-        OR: [
-          { expiresAt: { lt: new Date() }, createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
-          { verified: true, createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
-        ],
-      },
-    });
+    let count = 0;
+    try {
+      const rows = await prisma.$queryRaw<Array<{ cleanup_expired_otps: number }>>`
+        SELECT cleanup_expired_otps();
+      `;
+      count = rows[0]?.cleanup_expired_otps ?? 0;
+    } catch {
+      const res = await prisma.oTP.deleteMany({
+        where: {
+          OR: [
+            { expiresAt: { lt: new Date() }, createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
+            { verified: true, createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
+          ],
+        },
+      });
+      count = res.count;
+    }
 
-    if (result.count > 0) {
-      logger.info({ deleted: result.count }, "Cleaned up expired/verified OTPs");
+    if (count > 0) {
+      logger.info({ deleted: count }, "Cleaned up expired/verified OTPs");
     }
   } catch (err) {
     logger.error({ err }, "Failed to cleanup expired OTPs");

@@ -125,6 +125,17 @@ DROP POLICY IF EXISTS auth_role_events ON auth_events;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ssvm_trusted, ssvm_trusted_group;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO ssvm_trusted, ssvm_trusted_group;
 
+-- Grant execution on least-privilege audited cleanup SECURITY DEFINER functions
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_proc WHERE proname = 'cleanup_expired_refresh_tokens') THEN
+    GRANT EXECUTE ON FUNCTION cleanup_expired_refresh_tokens() TO ssvm_trusted, ssvm_trusted_group;
+  END IF;
+  IF EXISTS (SELECT FROM pg_proc WHERE proname = 'cleanup_expired_otps') THEN
+    GRANT EXECUTE ON FUNCTION cleanup_expired_otps() TO ssvm_trusted, ssvm_trusted_group;
+  END IF;
+END $$;
+
 -- Drop obsolete trusted policies
 DROP POLICY IF EXISTS trusted_academic_sessions ON academic_sessions;
 DROP POLICY IF EXISTS trusted_fee_structures ON fee_structures;

@@ -28,7 +28,7 @@ export default function SaaSRequestsPage() {
 
   const fetchRequests = async () => {
     try {
-      const token = document.cookie.split('; ').find(row => row.startsWith('access_token='))?.split('=')[1];
+      const token = document.cookie.split('; ').find(row => row.startsWith('school_access_token='))?.split('=')[1] || document.cookie.split('; ').find(row => row.startsWith('access_token='))?.split('=')[1];
       const res = await fetch("http://localhost:3001/api/v1/saas/requests", {
         headers: {
           "Authorization": `Bearer ${token}`
@@ -49,7 +49,7 @@ export default function SaaSRequestsPage() {
     
     setActionLoading(id);
     try {
-      const token = document.cookie.split('; ').find(row => row.startsWith('access_token='))?.split('=')[1];
+      const token = document.cookie.split('; ').find(row => row.startsWith('school_access_token='))?.split('=')[1] || document.cookie.split('; ').find(row => row.startsWith('access_token='))?.split('=')[1];
       const res = await fetch(`http://localhost:3001/api/v1/saas/${action}/${id}`, {
         method: "POST",
         headers: {

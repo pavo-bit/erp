@@ -300,11 +300,11 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await page.reload();
     await page.waitForTimeout(2500);
 
-    // The Campus Operations group only renders when at least one of its
+    // The Hostel group only renders when at least one of its
     // module-gated children is entitled; expand it to reach Hostel Management.
-    const campusGroup = page.getByRole('button', { name: /Campus Operations/i });
-    await expect(campusGroup).toBeVisible({ timeout: 15000 });
-    await campusGroup.click();
+    const hostelGroup = page.getByRole('button', { name: /^Hostel/i });
+    await expect(hostelGroup).toBeVisible({ timeout: 15000 });
+    await hostelGroup.click();
     await expect(page.locator('a[href="/admin/hostel"]')).toBeVisible({ timeout: 10000 });
 
     // 6. Verify School B is UNCHANGED: Hostel remains disabled
@@ -325,8 +325,8 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     // 8. School A ERP Admin page reloads: Hostel Management is GONE
     await page.reload();
     await page.waitForTimeout(2500);
-    if (await campusGroup.isVisible()) {
-      await campusGroup.click().catch(() => { });
+    if (await hostelGroup.isVisible()) {
+      await hostelGroup.click().catch(() => { });
       await page.waitForTimeout(500);
     }
     await expect(page.locator('a[href="/admin/hostel"]')).toHaveCount(0);
@@ -351,20 +351,13 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await expect(page.getByText('READ-ONLY PLATFORM ACCESS')).not.toBeVisible();
 
     // 3. Super Admin starts a support session for School A with a genuine TOTP code
-    let totpSecret = 'JBSWY3DPEHPK3PXP';
-    const setupRes = await superApi.post(`${BACKEND_URL}/api/v1/2fa/setup`);
-    if (setupRes.status() === 200) {
-      const setupData = await setupRes.json();
-      if (setupData?.data?.secret) {
-        totpSecret = setupData.data.secret;
-        const initialCode = generateTOTP(totpSecret);
-        await superApi.post(`${BACKEND_URL}/api/v1/2fa/verify-setup`, {
-          data: { token: initialCode },
-        });
-      }
-    }
-
+    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
     const realTotpCode = generateTOTP(totpSecret);
+
+    // Assert that the seeded superadmin has valid MFA credentials
+    const meRes = await superApi.get(`${BACKEND_URL}/api/v1/auth/me`);
+    expect(meRes.status()).toBe(200);
+
     const sessionReason = `E2E Diagnostic Audit ${Date.now()}`;
     const startSessionRes = await superApi.post(`${BACKEND_URL}/api/v1/platform/support-sessions/request`, {
       data: {

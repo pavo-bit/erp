@@ -2,10 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 export function proxy(request: NextRequest) {
-  const schoolToken = request.cookies.get('school_access_token');
-  const fallbackToken = request.cookies.get('access_token');
-  const token = schoolToken || fallbackToken;
-
+  const token = request.cookies.get('school_access_token');
   const pathname = request.nextUrl.pathname;
   const isLoginPage = pathname === '/' || pathname === '/login';
 

@@ -133,7 +133,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await page.goto(`${ERP_ADMIN_URL}/admin/students`, { timeout: 60000 });
     await page.waitForTimeout(2000);
 
-    const addStudentBtn = page.getByRole('button', { name: 'Add Student' });
+    const addStudentBtn = page.getByTestId('header-add-student-btn');
     await expect(addStudentBtn).toBeVisible({ timeout: 15000 });
     await addStudentBtn.click();
 
@@ -250,7 +250,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     // Verify Timetable Page
     await page.goto(`${STUDENT_PORTAL_URL}/timetable`, { timeout: 60000 });
     await page.waitForTimeout(2000);
-    await expect(page.getByText('My Timetable')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'My Timetable' })).toBeVisible({ timeout: 15000 });
 
     // Verify Notice Board Page
     await page.goto(`${STUDENT_PORTAL_URL}/notices`, { timeout: 60000 });
@@ -269,7 +269,18 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await page.waitForTimeout(2000);
 
     // Verify Active Child selector exists in header
-    await expect(page.getByText('Viewing Details For')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Active Child/i)).toBeVisible({ timeout: 15000 });
+    const childSelect = page.locator('select');
+    await expect(childSelect).toBeVisible();
+
+    // Verify multi-child selector contains linked students and switch active context
+    const options = childSelect.locator('option');
+    await expect(options).toHaveCount(2);
+    const secondChildValue = await options.nth(1).getAttribute('value');
+    if (secondChildValue) {
+      await childSelect.selectOption(secondChildValue);
+      await expect(childSelect).toHaveValue(secondChildValue);
+    }
 
     // Navigate to Fees & Invoices
     await page.goto(`${PARENT_PORTAL_URL}/fees`, { timeout: 60000 });

@@ -226,9 +226,13 @@ async function main() {
   const provisionedUsers: Array<{ id: string; email: string; role: string }> = [];
 
   for (const u of e2eUsers) {
+    const isSuperAdminE2E = u.email === 'superadmin@ssvm-erp.com' || u.email === 'superadmin@ssvmerp.com';
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: { passwordHash: e2ePassword },
+      update: {
+        passwordHash: e2ePassword,
+        ...(isSuperAdminE2E ? { twoFactorEnabled: true, twoFactorSecret: 'JBSWY3DPEHPK3PXP' } : {}),
+      },
       create: {
         email: u.email,
         passwordHash: e2ePassword,
@@ -236,6 +240,7 @@ async function main() {
         role: u.role,
         schoolId: u.schoolId,
         isActive: true,
+        ...(isSuperAdminE2E ? { twoFactorEnabled: true, twoFactorSecret: 'JBSWY3DPEHPK3PXP' } : {}),
       },
     });
     provisionedUsers.push({ id: user.id, email: user.email, role: user.role });
@@ -315,6 +320,50 @@ async function main() {
       if (student) {
         await prisma.student.update({ where: { id: student.id }, data: { guardianId: guardian.id } }).catch(() => {});
       }
+
+      // Provision second linked child for multi-child parent portal tests
+      const student2User = await prisma.user.upsert({
+        where: { email: 'student2@ssvm.edu' },
+        update: { passwordHash: e2ePassword },
+        create: {
+          email: 'student2@ssvm.edu',
+          passwordHash: e2ePassword,
+          name: 'Student Two',
+          role: 'STUDENT',
+          schoolId: u.schoolId,
+          isActive: true,
+        },
+      });
+
+      const student2 = await prisma.student.upsert({
+        where: { userId: student2User.id },
+        update: { sectionId: sectionA10.id, guardianId: guardian.id },
+        create: {
+          userId: student2User.id,
+          schoolId: u.schoolId,
+          sectionId: sectionA10.id,
+          guardianId: guardian.id,
+          admissionNo: 'E2E-STU-002',
+          name: 'Student Two',
+          rollNo: '2',
+          isActive: true,
+        },
+      });
+
+      await prisma.studentEnrollment.upsert({
+        where: { id: `enroll-${student2.id}-${sessionA.id}` },
+        update: { classId: classA10.id, sectionId: sectionA10.id },
+        create: {
+          id: `enroll-${student2.id}-${sessionA.id}`,
+          schoolId: u.schoolId,
+          studentId: student2.id,
+          sessionId: sessionA.id,
+          classId: classA10.id,
+          sectionId: sectionA10.id,
+          rollNo: '2',
+          status: 'ACTIVE',
+        },
+      }).catch(() => {});
     }
   }
 

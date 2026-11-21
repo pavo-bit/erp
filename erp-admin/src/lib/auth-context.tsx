@@ -47,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const res = await fetch("/api/v1/auth/me", {
         credentials: "include",
+        headers: { "X-Portal": "erp-admin" },
         signal: controller.signal,
       });
       const csrfToken = res.headers.get("X-CSRF-Token");

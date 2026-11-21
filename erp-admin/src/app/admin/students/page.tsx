@@ -60,9 +60,11 @@ function StudentsDirectoryContent() {
 
   const { data: responseData, isLoading, error, mutate } = useStudents(queryParams.toString());
 
-  const students = responseData?.data || [];
+  const students = Array.isArray(responseData)
+    ? responseData
+    : (Array.isArray(responseData?.data) ? responseData.data : []);
   const pagination = responseData?.pagination || {
-    total: 0,
+    total: students.length,
     page: 1,
     limit: 10,
     totalPages: 1,
@@ -129,6 +131,8 @@ function StudentsDirectoryContent() {
 
           <button
             type="button"
+            data-testid="header-add-student-btn"
+            aria-label="Add Student"
             onClick={() => setIsDrawerOpen(true)}
             className="inline-flex items-center gap-2 px-5 py-2.5 h-[44px] rounded-xl text-[14px] font-semibold text-white bg-blue-700 hover:bg-blue-800 shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer border-none"
           >

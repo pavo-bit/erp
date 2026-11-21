@@ -152,7 +152,8 @@ export async function issueTokenPair(
     aud: audience,
   });
 
-  // Audience-separated cookie architecture (Block M Task 2)
+  // Audience-separated cookie architecture: only audience-scoped cookies are issued.
+  // Generic access_token and refresh_token cookies are deprecated and not issued.
   if (audience === "PLATFORM") {
     res.cookie("platform_access_token", accessToken, getAccessTokenCookieOptions());
     res.cookie("platform_refresh_token", refreshToken, getRefreshTokenCookieOptions());
@@ -161,11 +162,7 @@ export async function issueTokenPair(
     res.cookie("school_refresh_token", refreshToken, getRefreshTokenCookieOptions());
   }
 
-  // Backward compatibility: also set generic access_token/refresh_token
-  res.cookie("access_token", accessToken, getAccessTokenCookieOptions());
-  res.cookie("refresh_token", refreshToken, getRefreshTokenCookieOptions());
-
-  // NOTE: Legacy auth_token cookie is permanently deleted
+  // NOTE: Legacy auth_token and generic access_token cookies are permanently omitted/deleted
 }
 
 // ═══════════════════════════════════════════
