@@ -244,15 +244,14 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await page.goto(`${ERP_ADMIN_URL}/admin/analytics`, { timeout: 60000 });
     await page.waitForTimeout(2000);
 
-    // Verify native charts exist
-    await expect(page.getByText('Student Enrolment Trend')).toBeVisible();
-    await expect(page.getByText('Attendance Rate Progression')).toBeVisible();
-    await expect(page.getByText('Fee Collected vs Due')).toBeVisible();
-    await expect(page.getByText(/Defaulters Overview/i)).toBeVisible();
+    // ERP Admin analytics are limited to school business data, not platform observability.
+    await expect(page.getByText('Student Enrolments by Academic Session')).toBeVisible();
+    await expect(page.getByText('Payments Received & Refunds')).toBeVisible();
 
-    // Verify NO Grafana iframe exists anywhere on the page
+    // Grafana and platform telemetry must never be embedded in the school portal.
     const grafanaIframes = await page.locator('iframe[src*="grafana"], iframe[src*="3004"]').count();
     expect(grafanaIframes).toBe(0);
+    await expect(page.getByText(/Grafana/i)).toHaveCount(0);
 
     // 6. Direct Browser Navigation to Super Admin Platform Dashboard is Denied
     await page.goto(`${SUPER_ADMIN_URL}/dashboard`, { timeout: 60000 });

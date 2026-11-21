@@ -126,6 +126,7 @@
     "route": "src/app/admin/analytics/page.tsx",
     "endpoints": [
       "/api/v1/analytics/school/overview",
+      "/api/v1/analytics/school/charts",
       "/api/v1/analytics/school/trends"
     ],
     "status": "REAL",

@@ -308,4 +308,156 @@ router.get("/school/trends", authenticate, requireSchoolAnalyticsAccess, async (
   }
 });
 
+
+
+/**
+ * GET /api/v1/analytics/school/charts
+ *
+ * Returns the two school-level dashboard chart datasets:
+ * 1. Student enrolments grouped by the school's academic sessions.
+ * 2. Confirmed payment receipts and confirmed refunds grouped by the
+ *    school's configured calendar month.
+ *
+ * The handler is deliberately school-scoped and uses the authenticated
+ * tenant context. It does not expose platform telemetry or Grafana.
+ */
+router.get("/school/charts", authenticate, requireSchoolAnalyticsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  const schoolId = req.user!.schoolId!;
+
+  try {
+    const chartData = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const settings = await tx.schoolSettings.findUnique({
+        where: { schoolId },
+        select: { timezone: true, currency: true },
+      });
+
+      let timeZone = settings?.timezone || "Asia/Kolkata";
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date());
+      } catch {
+        timeZone = "Asia/Kolkata";
+      }
+
+      const [sessions, enrollmentGroups] = await Promise.all([
+        tx.academicSession.findMany({
+          where: { schoolId },
+          select: {
+            id: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+          },
+          orderBy: [{ startDate: "asc" }, { name: "asc" }],
+        }),
+        tx.studentEnrollment.groupBy({
+          by: ["sessionId"],
+          where: { schoolId },
+          _count: { id: true },
+        }),
+      ]);
+
+      const enrollmentCountBySession = new Map(
+        enrollmentGroups.map((group) => [group.sessionId, group._count.id])
+      );
+
+      const studentEnrollmentsBySession = sessions.map((session) => ({
+        sessionId: session.id,
+        session: session.name,
+        startDate: session.startDate,
+        endDate: session.endDate,
+        studentCount: enrollmentCountBySession.get(session.id) || 0,
+      }));
+
+      const now = new Date();
+      const dateParts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+      }).formatToParts(now);
+      const currentYear = Number(dateParts.find((part) => part.type === "year")?.value);
+      const currentMonth = Number(dateParts.find((part) => part.type === "month")?.value);
+
+      const paymentActivityByMonth = Array.from({ length: 12 }, (_, index) => {
+        const monthDate = new Date(Date.UTC(currentYear, currentMonth - 1 - (11 - index), 1));
+        const month = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, "0")}`;
+        return {
+          month,
+          receivedPaise: 0,
+          refundedPaise: 0,
+          receivedTransactions: 0,
+          refundedTransactions: 0,
+        };
+      });
+
+      const monthIndex = new Map(paymentActivityByMonth.map((item, index) => [item.month, index]));
+      const firstMonth = paymentActivityByMonth[0].month.split("-").map(Number);
+      // A two-day UTC buffer safely covers local month boundaries in all supported time zones.
+      const paymentRangeStart = new Date(Date.UTC(firstMonth[0], firstMonth[1] - 1, 1) - 2 * 24 * 60 * 60 * 1000);
+
+      const paymentTransactions = await tx.paymentTransaction.findMany({
+        where: {
+          schoolId,
+          deletedAt: null,
+          status: { in: ["SUCCESS", "REFUNDED"] },
+          paidAt: { gte: paymentRangeStart, lte: now },
+          gateway: { not: "SCHOLARSHIP" },
+        },
+        select: {
+          amountPaid: true,
+          gateway: true,
+          status: true,
+          paidAt: true,
+        },
+        orderBy: { paidAt: "asc" },
+      });
+
+      const monthFormatter = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+      });
+
+      for (const payment of paymentTransactions) {
+        if (!payment.paidAt || payment.gateway === "SCHOLARSHIP") continue;
+
+        const parts = monthFormatter.formatToParts(payment.paidAt);
+        const year = parts.find((part) => part.type === "year")?.value;
+        const month = parts.find((part) => part.type === "month")?.value;
+        if (!year || !month) continue;
+
+        const index = monthIndex.get(`${year}-${month}`);
+        if (index === undefined) continue;
+
+        const amountPaise = Math.round(Number(payment.amountPaid) * 100);
+        if (payment.status === "SUCCESS") {
+          paymentActivityByMonth[index].receivedPaise += amountPaise;
+          paymentActivityByMonth[index].receivedTransactions += 1;
+        } else if (payment.status === "REFUNDED") {
+          paymentActivityByMonth[index].refundedPaise += amountPaise;
+          paymentActivityByMonth[index].refundedTransactions += 1;
+        }
+      }
+
+      return {
+        currency: settings?.currency || "INR",
+        timeZone,
+        studentEnrollmentsBySession,
+        paymentActivityByMonth: paymentActivityByMonth.map((item) => ({
+          month: item.month,
+          received: item.receivedPaise / 100,
+          refunded: item.refundedPaise / 100,
+          net: (item.receivedPaise - item.refundedPaise) / 100,
+          receivedTransactions: item.receivedTransactions,
+          refundedTransactions: item.refundedTransactions,
+        })),
+      };
+    });
+
+    res.json({ success: true, data: chartData });
+  } catch (err: unknown) {
+    logger.error({ err, schoolId }, "Failed to compute school dashboard chart data");
+    res.status(500).json({ success: false, error: "Failed to generate school dashboard chart data" });
+  }
+});
+
 export default router;

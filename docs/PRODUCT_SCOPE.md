@@ -211,6 +211,21 @@ The same business rule must apply whether a request originates from a web portal
 
 A business action must have one canonical backend implementation. The Parent App, Staff App, web portals and payment journey must not maintain separate competing implementations of finance, attendance, admission or other authoritative business logic.
 
+### 5.6 ERP Admin school dashboard and reporting boundary
+
+The ERP Admin dashboard is a school-operations view. It MUST display only the authenticated school's own operational statistics and MUST NOT embed Grafana, Prometheus dashboards, platform infrastructure telemetry, cluster resource metrics or cross-school comparisons.
+
+The ERP Admin Reports / School Analytics area uses native school-scoped charts and summary statistics. The approved dashboard chart scope is:
+
+1. **Student enrolments by academic session:** Count canonical `StudentEnrollment` records grouped by the school's `AcademicSession`. Display the academic-session name and student-enrolment count. This is a count of enrolment records in each session, not a count derived from `Student.createdAt`; a continuing student may correctly appear in more than one academic session.
+2. **Payments received and refunds:** Show confirmed payment transactions and recorded refunds by payment date, grouped by the school's configured timezone. Report gross receipts, refunds and net movement. Include only confirmed `SUCCESS` receipts and `REFUNDED` records. Exclude created/unverified gateway orders, failed payments, pending-clearance receipts and non-cash scholarship credits. Do not treat invoices created in a month as evidence that cash was collected in that month.
+
+The page MAY show concise school-scoped number cards such as total student records, active students, billed fees and outstanding fees. Such cards are summary statistics, not additional observability dashboards. The screen MUST provide loading, error and empty-data states and MUST not show fabricated zero/healthy values when the API has failed.
+
+All analytics API calls MUST derive school identity from the authenticated server-side principal and execute under the same tenant/RLS boundary as other school data. A caller must not choose another school's ID through a query string or request body. Platform identities must not use school-scoped analytics endpoints.
+
+Grafana and platform-wide infrastructure dashboards are reserved for the Super Admin/platform operations experience. The school ERP Admin may have a separately authorised school-health/incident view where intended, but that view is not Grafana and must not expose platform-wide telemetry.
+
 ## 6. User, role and authority model
 
 The product distinguishes platform-level authority from school-level authority. A person’s role is not a substitute for a tenant scope; the system must know both who the person is and which school or platform resource they are authorised to act upon.
@@ -1081,6 +1096,7 @@ The product owner and release team should be able to answer **yes with evidence*
 - [ ] Major administrative workflows are web-only and blocked by backend authorization when called from mobile.
 - [ ] All clients use the same authoritative business rules and records.
 
+- [ ] ERP Admin analytics are school-scoped and limited to academic-session enrolment counts and confirmed receipts/refunds; Grafana and platform telemetry are unavailable to school roles.
 ### SaaS and tenancy
 - [ ] School lifecycle transitions are valid, attributable and auditable.
 - [ ] Provisioning is retry-safe and creates the required tenant baseline.
