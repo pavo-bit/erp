@@ -217,11 +217,12 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
     const activity = (response.body.data.paymentActivityByMonth as PaymentActivityChartRow[]).find((item) => item.month === monthKey);
 
     expect(response.body.data.paymentActivityByMonth).toHaveLength(12);
-    expect(activity.received).toBe(1500);
-    expect(activity.refunded).toBe(200);
-    expect(activity.net).toBe(1300);
-    expect(activity.receivedTransactions).toBe(1);
-    expect(activity.refundedTransactions).toBe(1);
+    expect(activity).toBeDefined();
+    expect(activity!.received).toBe(1500);
+    expect(activity!.refunded).toBe(200);
+    expect(activity!.net).toBe(1300);
+    expect(activity!.receivedTransactions).toBe(1);
+    expect(activity!.refundedTransactions).toBe(1);
   });
 
   it("does not expose School A sessions or payments to School B", async () => {
@@ -242,8 +243,9 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
     const monthKey = `${currentMonth.find((part) => part.type === "year")?.value}-${currentMonth.find((part) => part.type === "month")?.value}`;
     const activity = (response.body.data.paymentActivityByMonth as PaymentActivityChartRow[]).find((item) => item.month === monthKey);
 
-    expect(activity.received).toBe(3000);
-    expect(activity.refunded).toBe(0);
-    expect(activity.net).toBe(3000);
+    expect(activity).toBeDefined();
+    expect(activity!.received).toBe(3000);
+    expect(activity!.refunded).toBe(0);
+    expect(activity!.net).toBe(3000);
   });
 });
