@@ -4,11 +4,26 @@ import { useState, useEffect } from "react";
 import { Wallet, Download, CheckCircle2, Clock, AlertCircle, CreditCard, Receipt, Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiCall } from "@/lib/api-hooks";
+import { toast } from "@/lib/toast";
+
+export interface InvoiceItem {
+  id: string;
+  status: string;
+  description?: string;
+  type?: string;
+  amount?: number;
+  remainingAmount?: number;
+  amountPaid?: number;
+  dueDate?: string;
+  receiptNo?: string;
+  currency?: string;
+  createdAt?: string;
+}
 
 export default function FeesPage() {
   const { user, selectedStudentId, setSelectedStudentId } = useAuth();
   
-  const [invoices, setInvoices] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [payingId, setPayingId] = useState<string | null>(null);
 
@@ -88,14 +103,14 @@ export default function FeesPage() {
     }
   };
 
-  const invoiceList: any[] = Array.isArray(invoices) ? invoices : ((invoices as any)?.data || []);
+  const invoiceList: InvoiceItem[] = Array.isArray(invoices) ? invoices : (((invoices as unknown as { data?: InvoiceItem[] })?.data) || []);
   const outstandingBalance = invoiceList
-    .filter((i: any) => i.status !== "PAID")
-    .reduce((sum: number, i: any) => sum + (i.remainingAmount || i.amount || 0), 0);
+    .filter((i: InvoiceItem) => i.status !== "PAID")
+    .reduce((sum: number, i: InvoiceItem) => sum + (i.remainingAmount || i.amount || 0), 0);
     
   const totalPaid = invoiceList
-    .filter((i: any) => i.status === "PAID")
-    .reduce((sum: number, i: any) => sum + (i.amountPaid || i.amount || 0), 0);
+    .filter((i: InvoiceItem) => i.status === "PAID")
+    .reduce((sum: number, i: InvoiceItem) => sum + (i.amountPaid || i.amount || 0), 0);
 
   if (!selectedStudentId) {
     return <div className="p-10 text-center text-slate-500">No student profile linked.</div>;
@@ -150,7 +165,7 @@ export default function FeesPage() {
                 <p className="text-slate-500 text-sm mt-1">The billing engine has not generated invoices for this student yet.</p>
               </div>
             ) : (
-              invoiceList.map((inv: any) => (
+              invoiceList.map((inv: InvoiceItem) => (
                 <div key={inv.id} className="group relative bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-700 p-0 overflow-hidden flex flex-col sm:flex-row transition-all hover:shadow-xl hover:shadow-indigo-500/10 hover:-translate-y-1">
                   <div className={`w-full sm:w-2 transition-colors ${inv.status === 'PAID' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                   <div className="p-6 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-6">

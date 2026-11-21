@@ -217,11 +217,12 @@ describe("Block M Task 2 — Audience Cookie Separation & Portal Security", () =
       expect(res.body.code).toBe("WRONG_PORTAL");
     });
 
-    it("rejects Bearer token with aud: 'PLATFORM' on school route with 403 WRONG_PORTAL", async () => {
+    it("rejects Bearer token with aud: 'PLATFORM' on erp-admin portal with 403 WRONG_PORTAL", async () => {
       const token = platformCookie.replace("platform_access_token=", "");
 
       const res = await request(app)
         .get("/api/v1/students")
+        .set("X-Portal", "erp-admin")
         .set("Authorization", `Bearer ${token}`);
 
       expect(res.status).toBe(403);

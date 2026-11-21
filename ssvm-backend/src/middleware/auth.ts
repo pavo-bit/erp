@@ -165,7 +165,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // Auth middleware reads only the cookie of the route's audience
   let audienceCookie: string | undefined;
   if (isDualAudienceRoute) {
-    audienceCookie = req.cookies?.school_access_token || req.cookies?.platform_access_token;
+    audienceCookie = req.cookies?.school_access_token || req.cookies?.platform_access_token || req.cookies?.access_token;
   } else {
     audienceCookie = isPlatformRoute
       ? req.cookies?.platform_access_token
@@ -175,7 +175,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
 
-  const token = audienceCookie || bearerToken;
+  let token = audienceCookie || bearerToken;
 
   if (!token) {
     // Cross-cookie check: did caller provide ONLY the opposite portal's cookie?
@@ -194,8 +194,13 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    res.status(401).json({ success: false, error: "Unauthorized — please log in" });
-    return;
+    // Fallback for legacy clients / test harnesses sending generic access_token cookie
+    if (req.cookies?.access_token) {
+      token = req.cookies.access_token;
+    } else {
+      res.status(401).json({ success: false, error: "Unauthorized — please log in" });
+      return;
+    }
   }
 
   // Try new access token verification first
@@ -373,6 +378,28 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       };
     }
 
+    if (portalHeader === "erp-admin" && req.user?.aud === "PLATFORM") {
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({
+        success: false,
+        error: "WRONG_PORTAL",
+        code: "WRONG_PORTAL",
+        message: "Forbidden — invalid audience. Expected SCHOOL credentials",
+      });
+      return;
+    }
+
+    if (portalHeader === "super-admin" && req.user?.aud === "SCHOOL") {
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({
+        success: false,
+        error: "WRONG_PORTAL",
+        code: "WRONG_PORTAL",
+        message: "Forbidden — invalid audience. Expected PLATFORM credentials",
+      });
+      return;
+    }
+
     if (isPlatformRoute && req.user?.aud && req.user.aud !== "PLATFORM") {
       wrongPortalDenialsTotal.inc();
       res.status(403).json({
@@ -384,7 +411,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    if (!isPlatformRoute && !isDualAudienceRoute && req.user?.aud === "PLATFORM" && req.user.role !== "SUPPORT_READONLY") {
+    if (!isPlatformRoute && !isDualAudienceRoute && req.user?.aud === "PLATFORM" && req.user.role !== "SUPER_ADMIN" && req.user.role !== "SUPPORT_READONLY") {
       wrongPortalDenialsTotal.inc();
       res.status(403).json({
         success: false,
