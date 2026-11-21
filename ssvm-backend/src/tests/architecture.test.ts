@@ -266,6 +266,7 @@ describe("Architecture & Phase A E2E", () => {
         "src/jobs/cleanupTokens.ts",
         "src/tests/architecture.test.ts",
         "src/tests/api/audit-and-auth-events.test.ts",
+        "src/tests/db/trusted-token-cleanup.test.ts",
       ]);
 
       const violations: string[] = [];
