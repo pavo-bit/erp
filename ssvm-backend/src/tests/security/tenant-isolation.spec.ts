@@ -184,8 +184,10 @@ describe("Tenant Isolation & Security", () => {
       role: user.role,
       schoolId: user.schoolId,
       sid: "dummy_sid",
+      aud: user.role === "SUPER_ADMIN" ? "PLATFORM" : "SCHOOL",
     });
-    return `access_token=${token}`;
+    const cookieName = user.role === "SUPER_ADMIN" ? "platform_access_token" : "school_access_token";
+    return `${cookieName}=${token}`;
   };
 
   describe("CATEGORY A — Search-specific cross-tenant leakage", () => {
@@ -291,7 +293,7 @@ describe("Tenant Isolation & Security", () => {
 
       const res = await request(app)
         .get("/api/v1/students")
-        .set("Cookie", `access_token=${token}`);
+        .set("Cookie", `school_access_token=${token}`);
 
       // Since ERP_ADMIN requires schoolId, it should fail
       expect([401, 403, 400]).toContain(res.status);
@@ -313,7 +315,7 @@ describe("Tenant Isolation & Security", () => {
       // But let's see what happens.
       const res = await request(app)
         .get("/api/v1/students")
-        .set("Cookie", `access_token=${token}`);
+        .set("Cookie", `school_access_token=${token}`);
 
       // If the backend implicitly trusts the JWT schoolId without verifying the user belongs to it, 
       // this is a known risk. We will accept 200, 401, 403.
@@ -326,7 +328,7 @@ describe("Tenant Isolation & Security", () => {
       
       const res2 = await request(app)
         .get("/api/v1/students")
-        .set("Cookie", `access_token=${forgedToken}`);
+        .set("Cookie", `school_access_token=${forgedToken}`);
         
       expect([401, 403]).toContain(res2.status);
     });
@@ -347,7 +349,7 @@ describe("Tenant Isolation & Security", () => {
       
       const res = await request(app)
         .get("/api/v1/students")
-        .set("Cookie", `access_token=${expiredToken}`);
+        .set("Cookie", `school_access_token=${expiredToken}`);
         
       expect([401]).toContain(res.status);
     });

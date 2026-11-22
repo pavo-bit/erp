@@ -105,6 +105,11 @@ jobs:
             -v trusted_password="$TRUSTED_DB_PASSWORD" \
             -f scripts/db/provision-roles.sql
 
+      - name: Configure Grafana role password
+        run: |
+          psql --host localhost --username postgres --dbname ssvm_test --set=ON_ERROR_STOP=1 \
+            -c "ALTER DATABASE ssvm_test SET app.grafana_db_password = '${{ env.GRAFANA_DB_PASSWORD }}';"
+
       - name: Deploy full schema and RLS migrations as owner role
         run: npx prisma migrate deploy
         env:

@@ -179,6 +179,7 @@ function isDualAudiencePath(path: string): boolean {
     /\/auth\/me(\/|$)/.test(normalized) ||
     /\/shfi(\/|$)/.test(normalized) ||
     /\/search(\/|$)/.test(normalized) ||
+    /\/sessions(\/|$)/.test(normalized) ||
     /\/admin\/governance-workflows(\/|$)/.test(normalized) ||
     /\/finance\/governance(\/|$)/.test(normalized) ||
     /\/schools\/[^/]+\/onboarding(\/|$)/.test(normalized)
