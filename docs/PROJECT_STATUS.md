@@ -4,8 +4,8 @@
 **Last reviewed:** 2026-11-22  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD before documentation consolidation:** `93e6ceb0e2671acc0adbad3f02d52395f5976e0a`  
-**Latest observed CI:** [Continuous Integration #177](https://github.com/pavo-bit/erp/actions/runs/44938174767)  
+**Audited HEAD after R0.3:** `22b3b85`  
+**Latest observed CI:** [Continuous Integration #44963422877](https://github.com/pavo-bit/erp/actions/runs/44963422877)  
 **Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
@@ -14,9 +14,7 @@
 
 **Overall: NOT READY FOR PRODUCTION ACCEPTANCE.**
 
-The latest observed CI run passes backend test shards, restricted-role PostgreSQL migration/RLS checks, backend type-check and lint ratchet, security scan, API hooks synchronization and all seven portal builds. The Playwright job executed but failed five tests. The production workflow is blocked because the production `DATABASE_URL` secret is missing. Additional production integrations and operational proof remain outstanding.
-
-The developer workstation previously lacked Docker Desktop/daemon and local PostgreSQL/Redis. That does not prevent hosted CI execution: GitHub Actions provisions its own disposable PostgreSQL and Redis services, and those service-backed CI jobs passed in run #177.
+Block R0 (security close-out) is in progress on `main`. R0.1 (strict audience cookie separation), R0.2 (demo MFA bypass removal and real seeded TOTP), and R0.3 (secret defaults removal and env validation) are implemented locally with passing backend API (434/434), unit (132/132) and RLS (234/234) suites plus type-check and lint ratchet. R0.4 retracts overclaiming documentation. R0.5 (CI green, including Playwright) is still pending. The latest observed CI run passes all backend, RLS, static, security and portal-build jobs; the Playwright job fails seven tests, three of which (F1b, F7, F8) are expected to be resolved by the R0.2 seed change pending CI verification. Production remains blocked by external dependencies (PRD-01..PRD-09).
 
 ## 2. Repository baseline and latest CI evidence
 
@@ -173,15 +171,11 @@ Historical admission-specific documentation recorded 93/93 tests in an earlier r
 
 ## 7. Immediate next actions
 
-1. Download and inspect all current Playwright traces/error-context artifacts for CI #177.
-2. Fix duplicate Add Student and My Timetable selectors with scoped accessible locators.
-3. Investigate admissions-to-invoicing and fee/overview visibility based on actual page and API state.
-4. Investigate the missing audit event and confirm authenticated school context/audit persistence.
-5. Resolve `refresh_tokens` and `otps` cleanup permissions using least privilege.
-6. Run full Playwright twice against fresh seeded data.
-7. Run and inspect complete CI on the resulting main commit.
-8. Configure production `DATABASE_URL` only after the real production database is ready.
-9. Continue with Platform Settings and admission workflows following [PROJECT_PLAN_LOW_LEVEL.md](PROJECT_PLAN_LOW_LEVEL.md).
+1. Push R0.1–R0.4 commits and run full CI; verify Playwright F1b/F7/F8 resolve and assess remaining failures.
+2. Fix any remaining Playwright failures with evidence; run the suite twice against fresh seeded data.
+3. Run and inspect complete CI on the resulting main commit.
+4. Configure production `DATABASE_URL` only after the real production database is ready.
+5. Continue with Platform Settings and admission workflows following [PROJECT_PLAN_LOW_LEVEL.md](PROJECT_PLAN_LOW_LEVEL.md).
 
 ## 8. Release decision
 
