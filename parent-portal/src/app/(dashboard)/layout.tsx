@@ -149,7 +149,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           {/* Multi-Child Selector */}
           <div className="flex items-center gap-2">
-            <span className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:inline">
+            <span className="text-[12px] font-semibold text-slate-500 uppercase tracking-wider inline">
               Active Child:
             </span>
             {students.length > 0 ? (

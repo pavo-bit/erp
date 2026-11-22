@@ -85,15 +85,15 @@ export function StudentEntryDrawer({
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
-  // Update session/class defaults if props change
+  // Update session/class defaults if props change or reset when opened
   useEffect(() => {
     if (isOpen) {
-      setFormData((prev) => ({
-        ...prev,
+      setFormData({
+        ...INITIAL_FORM_DATA,
         session: defaultSession,
         className: defaultClass,
         section: defaultSection,
-      }));
+      });
       setErrorMsg(null);
       setValidationErrors({});
     }
@@ -191,6 +191,13 @@ export function StudentEntryDrawer({
       const returnedAdmissionNo =
         created?.admissionNo || formData.admissionNo || "ADM-REGISTERED";
       const returnedId = created?.id || "student-created";
+
+      setFormData({
+        ...INITIAL_FORM_DATA,
+        session: defaultSession,
+        className: defaultClass,
+        section: defaultSection,
+      });
 
       onSuccess({
         id: returnedId,

@@ -1,6 +1,6 @@
 import { test, expect, request as playwrightRequest, BrowserContext } from '@playwright/test';
 import process from 'node:process';
-import { E2E_PASSWORD, E2E_USERS } from '../fixtures/seed';
+import { E2E_PASSWORD, E2E_USERS, generateTOTP } from '../fixtures/seed';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:5000';
 const ERP_ADMIN_URL = process.env.ERP_ADMIN_URL || 'http://localhost:3000';
@@ -38,10 +38,25 @@ async function createAuthenticatedSession(email: string, portalUrl: string, brow
   });
   expect(loginRes.status()).toBe(200);
 
+  const loginBody = await loginRes.json().catch(() => ({}));
+  let headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
+
+  if (loginBody?.data?.requires2FA && loginBody?.data?.pendingToken) {
+    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
+    const code = generateTOTP(totpSecret);
+    const verifyRes = await apiContext.post(`${BACKEND_URL}/api/v1/2fa/validate`, {
+      data: { pendingToken: loginBody.data.pendingToken, token: code },
+    });
+    expect(verifyRes.status(), await verifyRes.text()).toBe(200);
+    const verifyHeaders = (verifyRes.headersArray ? verifyRes.headersArray() : []) as CookieHeaderItem[];
+    headers = [...headers, ...verifyHeaders];
+  }
+
   const meRes = await apiContext.get(`${BACKEND_URL}/api/v1/auth/me`);
+  const meHeaders = (meRes.headersArray ? meRes.headersArray() : []) as CookieHeaderItem[];
+  headers = [...headers, ...meHeaders];
   const csrfToken = meRes.headers()['x-csrf-token'] || loginRes.headers()['x-csrf-token'] || '';
 
-  const headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
   const setCookies = headers.filter((h: CookieHeaderItem) => h.name.toLowerCase() === 'set-cookie');
   const accessCookie = setCookies.find(
     (h: CookieHeaderItem) =>
@@ -255,7 +270,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     // Verify Notice Board Page
     await page.goto(`${STUDENT_PORTAL_URL}/notices`, { timeout: 60000 });
     await page.waitForTimeout(2000);
-    await expect(page.getByText('Notice Board')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Notice Board' })).toBeVisible();
   });
 
   // ═════════════════════════════════════════════════════════════════════

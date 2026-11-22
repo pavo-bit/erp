@@ -82,11 +82,26 @@ async function createAuthenticatedSession(email: string, portalUrl: string, brow
   });
   expect(loginRes.status(), await loginRes.text()).toBe(200);
 
+  const loginBody = await loginRes.json().catch(() => ({}));
+  let headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
+
+  if (loginBody?.data?.requires2FA && loginBody?.data?.pendingToken) {
+    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
+    const code = generateTOTP(totpSecret);
+    const verifyRes = await apiContext.post(`${BACKEND_URL}/api/v1/2fa/validate`, {
+      data: { pendingToken: loginBody.data.pendingToken, token: code },
+    });
+    expect(verifyRes.status(), await verifyRes.text()).toBe(200);
+    const verifyHeaders = (verifyRes.headersArray ? verifyRes.headersArray() : []) as CookieHeaderItem[];
+    headers = [...headers, ...verifyHeaders];
+  }
+
   // Fetch /me to obtain active CSRF token and refresh cookies
   const meRes = await apiContext.get(`${BACKEND_URL}/api/v1/auth/me`);
+  const meHeaders = (meRes.headersArray ? meRes.headersArray() : []) as CookieHeaderItem[];
+  headers = [...headers, ...meHeaders];
   const csrfToken = meRes.headers()['x-csrf-token'] || loginRes.headers()['x-csrf-token'] || '';
 
-  const headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
   const setCookies = headers.filter((h: CookieHeaderItem) => h.name.toLowerCase() === 'set-cookie');
   const accessCookie = setCookies.find(
     (h: CookieHeaderItem) =>
