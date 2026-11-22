@@ -62,6 +62,7 @@ jobs:
       FIXTURE_DB_PASSWORD: ${{ github.run_id }}-fixture-ci
       AUTH_DB_PASSWORD: ${{ github.run_id }}-auth-ci
       TRUSTED_DB_PASSWORD: ${{ github.run_id }}-trusted-ci
+      GRAFANA_DB_PASSWORD: ${{ github.run_id }}-grafana-ci
       PGPASSWORD: ${{ github.run_id }}-postgres-ci
       DATABASE_URL_TEST: postgresql://ssvm_app:${{ github.run_id }}-app-ci@localhost:5432/ssvm_test?schema=public
       DATABASE_URL_TEST_FIXTURE: postgresql://ssvm_fixture:${{ github.run_id }}-fixture-ci@localhost:5432/ssvm_test?schema=public
@@ -71,7 +72,7 @@ jobs:
       DIRECT_URL: postgresql://postgres:${{ github.run_id }}-postgres-ci@localhost:5432/ssvm_test?schema=public
       DATABASE_URL_ADMIN: postgresql://postgres:${{ github.run_id }}-postgres-ci@localhost:5432/postgres
       SHADOW_DATABASE_URL: postgresql://postgres:${{ github.run_id }}-postgres-ci@localhost:5432/ssvm_shadow?schema=public
-      DATABASE_URL_GRAFANA: postgresql://ssvm_grafana_ro:grafana_ro_secure_pass_2026@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL_GRAFANA: postgresql://ssvm_grafana_ro:${{ github.run_id }}-grafana-ci@localhost:5432/ssvm_test?schema=public
       REDIS_URL: redis://localhost:6379
 
     steps:
@@ -193,6 +194,7 @@ jobs:
       FIXTURE_DB_PASSWORD: ${{ github.run_id }}-fixture-ci
       AUTH_DB_PASSWORD: ${{ github.run_id }}-auth-ci
       TRUSTED_DB_PASSWORD: ${{ github.run_id }}-trusted-ci
+      GRAFANA_DB_PASSWORD: ${{ github.run_id }}-grafana-ci
       PGPASSWORD: ${{ github.run_id }}-postgres-ci
       DATABASE_URL_TEST: postgresql://ssvm_app:${{ github.run_id }}-app-ci@localhost:5432/ssvm_test?schema=public
       DATABASE_URL_TEST_FIXTURE: postgresql://ssvm_fixture:${{ github.run_id }}-fixture-ci@localhost:5432/ssvm_test?schema=public
@@ -387,6 +389,7 @@ jobs:
       FIXTURE_DB_PASSWORD: ${{ github.run_id }}-fixture-ci
       AUTH_DB_PASSWORD: ${{ github.run_id }}-auth-ci
       TRUSTED_DB_PASSWORD: ${{ github.run_id }}-trusted-ci
+      GRAFANA_DB_PASSWORD: ${{ github.run_id }}-grafana-ci
       PGPASSWORD: ${{ github.run_id }}-postgres-ci
       DATABASE_URL: postgresql://ssvm_app:${{ github.run_id }}-app-ci@localhost:5432/ssvm_test?schema=public
       DATABASE_URL_AUTH: postgresql://ssvm_auth:${{ github.run_id }}-auth-ci@localhost:5432/ssvm_test?schema=public
@@ -436,12 +439,24 @@ jobs:
             -v trusted_password="$TRUSTED_DB_PASSWORD" \
             -f ssvm-backend/scripts/db/provision-roles.sql
 
+      - name: Configure Grafana role password
+        run: |
+          psql --host localhost --username postgres --dbname ssvm_test --set=ON_ERROR_STOP=1 \
+            -c "ALTER DATABASE ssvm_test SET app.grafana_db_password = '${{ env.GRAFANA_DB_PASSWORD }}';"
+
       - name: Deploy Database Migrations
         working-directory: ./ssvm-backend
         run: npx prisma migrate deploy
         env:
           DATABASE_URL: ${{ env.DIRECT_URL }}
           DIRECT_URL: ${{ env.DIRECT_URL }}
+
+      - name: Generate E2E TOTP secret
+        shell: bash
+        run: |
+          secret=$(node -e "const crypto=require('crypto'); const c='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; const b=crypto.randomBytes(32); let s=''; for (const x of b) s+=c[x%32]; console.log(s);")
+          echo "E2E_TOTP_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "SEED_SUPER_ADMIN_TOTP_SECRET=$secret" >> "$GITHUB_ENV"
 
       - name: Seed Database
         working-directory: ./ssvm-backend
@@ -451,6 +466,7 @@ jobs:
           ALLOW_DEMO_SEED: "true"
           SEED_SUPER_ADMIN_EMAIL: "admin@greenwood.local"
           SEED_SUPER_ADMIN_PASSWORD: "Password123!SecurePass"
+          SEED_SUPER_ADMIN_TOTP_SECRET: ${{ env.E2E_TOTP_SECRET }}
 
       - name: Start Backend Server
         working-directory: ./ssvm-backend
@@ -603,6 +619,7 @@ jobs:
         working-directory: ./e2e-tests
         env:
           BACKEND_URL: http://127.0.0.1:5000
+          E2E_TOTP_SECRET: ${{ env.E2E_TOTP_SECRET }}
         run: npx playwright test --project=chromium --retries=0
 
       - name: Upload Playwright Report & Traces

@@ -72,6 +72,7 @@ const envSchema = z.object({
 
   // ─── Observability & Monitoring ───
   METRICS_TOKEN: z.string().optional(),
+  DATABASE_URL_GRAFANA: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -121,6 +122,9 @@ function validateProductionSecrets(env: Env): void {
   }
   if (!env.METRICS_TOKEN || env.METRICS_TOKEN.trim().length === 0) {
     errors.push("METRICS_TOKEN is required in production to secure the Prometheus /metrics endpoint");
+  }
+  if (env.DATABASE_URL_GRAFANA && env.DATABASE_URL_GRAFANA.includes("grafana_ro_secure_pass_2026")) {
+    errors.push("DATABASE_URL_GRAFANA contains the default Grafana read-only password; set GRAFANA_DB_PASSWORD");
   }
 
   if (errors.length > 0) {

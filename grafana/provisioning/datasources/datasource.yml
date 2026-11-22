@@ -7,7 +7,7 @@ datasources:
     url: ssvm-database:5432
     user: ${GRAFANA_DB_USER:-ssvm_grafana_ro}
     secureJsonData:
-      password: ${GRAFANA_DB_PASSWORD:-grafana_ro_secure_pass_2026}
+      password: ${GRAFANA_DB_PASSWORD:?GRAFANA_DB_PASSWORD is required}
     jsonData:
       database: ${POSTGRES_DB:-ssvm_platform}
       sslmode: disable

@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:-ssvm_platform}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
     environment:
       DB_USER: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       DB_HOST: database
       DB_NAME: ${POSTGRES_DB:-ssvm_platform}
       POOL_MODE: transaction
@@ -76,7 +76,7 @@ services:
       - GF_AUTH_PROXY_AUTO_SIGN_UP=true
       - GF_AUTH_PROXY_HEADERS=Role:X-WEBAUTH-ROLE
       - GRAFANA_DB_USER=${GRAFANA_DB_USER:-ssvm_grafana_ro}
-      - GRAFANA_DB_PASSWORD=${GRAFANA_DB_PASSWORD:-grafana_ro_secure_pass_2026}
+      - GRAFANA_DB_PASSWORD=${GRAFANA_DB_PASSWORD:?GRAFANA_DB_PASSWORD is required}
       - POSTGRES_DB=${POSTGRES_DB:-ssvm_platform}
     volumes:
       - ./grafana/grafana.ini:/etc/grafana/grafana.ini:ro
