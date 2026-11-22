@@ -5,7 +5,7 @@
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
 **Audited HEAD after R0.3:** `22b3b85`  
-**Latest observed CI:** [Continuous Integration #44963422877](https://github.com/pavo-bit/erp/actions/runs/44963422877)  
+**Latest observed CI:** [Continuous Integration #45005904059](https://github.com/pavo-bit/erp/actions/runs/45005904059)  
 **Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
