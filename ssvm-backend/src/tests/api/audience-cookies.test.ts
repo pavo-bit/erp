@@ -247,5 +247,24 @@ describe("Block M Task 2 — Audience Cookie Separation & Portal Security", () =
       expect(res.status).toBe(200);
       expect(res.body.data).toBeDefined();
     });
+
+    it("rejects a request carrying only the legacy generic access_token cookie with 401", async () => {
+      const token = schoolCookie.replace("school_access_token=", "");
+      const res = await request(app)
+        .get("/api/v1/students")
+        .set("Cookie", [`access_token=${token}`]);
+
+      expect(res.status).toBe(401);
+    });
+
+    it("rejects a platform SUPER_ADMIN token on a school route with 403 WRONG_PORTAL", async () => {
+      const token = platformCookie.replace("platform_access_token=", "");
+      const res = await request(app)
+        .get("/api/v1/students")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("WRONG_PORTAL");
+    });
   });
 });

@@ -321,7 +321,7 @@ describe("SSVM ERP Phase 1: Institution-Specific School Shift Configuration Suit
 
   it("enforces tenant isolation: School B admin cannot view or alter School A shifts", async () => {
     const res = await request(app)
-      .get(`/api/v1/super-admin/schools/${schoolAId}/shifts`)
+      .get(`/api/v1/schools/${schoolAId}/shifts`)
       .set("Authorization", `Bearer ${adminBToken}`);
 
     expect(res.status).toBe(403);
@@ -329,7 +329,7 @@ describe("SSVM ERP Phase 1: Institution-Specific School Shift Configuration Suit
 
     // Attempting to modify School A shifts with School B token
     const postRes = await request(app)
-      .post(`/api/v1/super-admin/schools/${schoolAId}/shifts`)
+      .post(`/api/v1/schools/${schoolAId}/shifts`)
       .set("Authorization", `Bearer ${adminBToken}`)
       .send({
         name: "Hacked Shift",

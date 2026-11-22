@@ -23,7 +23,8 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'GET',
       path: '/api/v1/students',
       expected: {
-        'SUPER_ADMIN': 200,
+        // Platform-audience tokens are intentionally rejected on school data routes.
+        'SUPER_ADMIN': 403,
         'ERP_ADMIN': 200,
         'TEACHER': 200,
         'ACCOUNTANT': 403,
@@ -35,7 +36,7 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'POST',
       path: '/api/v1/students',
       expected: {
-        'SUPER_ADMIN': 201, // Or whatever success is
+        'SUPER_ADMIN': 403,
         'ERP_ADMIN': 201,
         'TEACHER': 403,
         'ACCOUNTANT': 403,
@@ -47,7 +48,7 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'GET',
       path: '/api/v1/hr/salaries',
       expected: {
-        'SUPER_ADMIN': 200,
+        'SUPER_ADMIN': 403,
         'ERP_ADMIN': 200,
         'TEACHER': 403,
         'ACCOUNTANT': 403,
@@ -60,7 +61,7 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'POST',
       path: '/api/v1/hr/salaries',
       expected: {
-        'SUPER_ADMIN': 201,
+        'SUPER_ADMIN': 403,
         'ERP_ADMIN': 201,
         'TEACHER': 403,
         'ACCOUNTANT': 403,
@@ -73,6 +74,7 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'GET',
       path: '/api/v1/schools',
       expected: {
+        // Platform-owned collection endpoint.
         'SUPER_ADMIN': 200,
         'ERP_ADMIN': 403,
         'TEACHER': 403,
@@ -86,7 +88,7 @@ describe('RBAC Middleware & Route Matrix', () => {
       method: 'PUT',
       path: '/api/v1/users/some-id/status',
       expected: {
-        'SUPER_ADMIN': 200,
+        'SUPER_ADMIN': 403,
         'ERP_ADMIN': 200,
         'TEACHER': 403,
         'ACCOUNTANT': 403,
@@ -152,16 +154,27 @@ describe('RBAC Middleware & Route Matrix', () => {
       }
     });
 
-    test('SUPER_ADMIN can access any school data', async () => {
+    test('SUPER_ADMIN platform token is rejected on school data routes', async () => {
       const { token } = await createTestUser(Role.SUPER_ADMIN, undefined);
-      
+
       const res = await request(app)
         .get(`/api/v1/students?schoolId=${schoolB_Id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      // SUPER_ADMIN should be allowed, so no 403.
-      expect(res.status).not.toBe(403);
-      expect(res.status).not.toBe(401);
+      // Platform principals must use platform endpoints or an audited support
+      // session; they never inherit school-audience access implicitly.
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('WRONG_PORTAL');
+    });
+
+    test('SUPER_ADMIN platform token can read the platform-owned schools collection', async () => {
+      const { token } = await createTestUser(Role.SUPER_ADMIN, undefined);
+
+      const res = await request(app)
+        .get('/api/v1/schools')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
     });
   });
 });

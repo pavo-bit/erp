@@ -111,9 +111,13 @@ describe("Block M4 — Grafana Hardening & Platform Access Suite", { timeout: 30
         if (!testDatabaseUrl) {
           throw new Error("DATABASE_URL_TEST is required for the Grafana read-only role test");
         }
+        const grafanaPassword = process.env.GRAFANA_DB_PASSWORD;
+        if (!grafanaPassword) {
+          throw new Error("GRAFANA_DB_PASSWORD is required for the Grafana read-only role test");
+        }
         const url = new URL(testDatabaseUrl);
         url.username = "ssvm_grafana_ro";
-        url.password = process.env.GRAFANA_DB_PASSWORD || "grafana_ro_secure_pass_2026";
+        url.password = grafanaPassword;
         return url.toString();
       })();
     const grafanaDb = new PrismaClient({

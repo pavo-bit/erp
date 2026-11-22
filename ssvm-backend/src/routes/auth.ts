@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { runWithTrustedDatabaseTransaction, runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
-import { AuthRequest, authenticate, requireRole, hashPassword, verifyPassword, signToken } from "../middleware/auth";
+import { AuthRequest, authenticate, requireRole, hashPassword, verifyPassword } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { loginSchema, registerSchema } from "../validators/schemas";
 import {
@@ -400,8 +400,7 @@ router.post("/refresh", async (req: AuthRequest, res: Response) => {
     const isPlatform = Boolean(req.cookies?.platform_refresh_token);
     const refreshTokenCookie =
       req.cookies?.platform_refresh_token ||
-      req.cookies?.school_refresh_token ||
-      req.cookies?.refresh_token;
+      req.cookies?.school_refresh_token;
 
     if (!refreshTokenCookie) {
       res.status(401).json({ success: false, error: "No refresh token provided" });
@@ -479,9 +478,9 @@ router.post("/refresh", async (req: AuthRequest, res: Response) => {
       data: { revokedAt: new Date() },
     });
 
-    const refreshAudience = isPlatform
-      ? "PLATFORM"
-      : (storedToken.user.role === "SUPER_ADMIN" ? "PLATFORM" : "SCHOOL");
+    // The refresh cookie name is the audience contract; never re-derive it
+    // from the user's role.
+    const refreshAudience: "PLATFORM" | "SCHOOL" = isPlatform ? "PLATFORM" : "SCHOOL";
     // 2. Issue new token pair
     await issueTokenPair(res, storedToken.user as any, req, { audience: refreshAudience });
 
@@ -500,12 +499,17 @@ router.post("/refresh", async (req: AuthRequest, res: Response) => {
 
 router.post("/logout", async (req: AuthRequest, res: Response) => {
   try {
-    const refreshTokenCookie = req.cookies?.refresh_token;
-    const accessTokenCookie = req.cookies?.access_token;
-    const legacyTokenCookie = req.cookies?.auth_token;
+    const refreshTokenCookies = [
+      req.cookies?.platform_refresh_token,
+      req.cookies?.school_refresh_token,
+    ].filter((value): value is string => typeof value === "string" && value.length > 0);
+    const accessTokenCookies = [
+      req.cookies?.platform_access_token,
+      req.cookies?.school_access_token,
+    ].filter((value): value is string => typeof value === "string" && value.length > 0);
 
-    // Revoke the refresh token in DB
-    if (refreshTokenCookie) {
+    // Revoke every audience's refresh token in DB
+    for (const refreshTokenCookie of refreshTokenCookies) {
       const tokenHash = hashToken(refreshTokenCookie);
       await prisma.refreshToken.updateMany({
         where: { token: tokenHash, revokedAt: null },
@@ -517,7 +521,7 @@ router.post("/logout", async (req: AuthRequest, res: Response) => {
     const { blocklistAccessToken } = await import("../lib/redis");
     let sid: string | null = null;
 
-    if (accessTokenCookie) {
+    for (const accessTokenCookie of accessTokenCookies) {
       const { verifyAccessToken } = await import("../lib/tokens");
       const payload = verifyAccessToken(accessTokenCookie);
       if (payload && "jti" in payload) {
@@ -527,8 +531,6 @@ router.post("/logout", async (req: AuthRequest, res: Response) => {
         await blocklistAccessToken(hashToken(accessTokenCookie));
       }
     }
-
-    if (legacyTokenCookie) await blocklistAccessToken(hashToken(legacyTokenCookie));
 
     // Deactivate UserSession
     if (sid) {
@@ -541,10 +543,10 @@ router.post("/logout", async (req: AuthRequest, res: Response) => {
     // Clear ALL auth cookies across audiences
     clearAllAuthCookies(res);
 
-    if (accessTokenCookie) {
+    if (accessTokenCookies.length > 0) {
       // Decode user context from token if possible for the log
       const { verifyAccessToken } = await import("../lib/tokens");
-      const payload = verifyAccessToken(accessTokenCookie);
+      const payload = verifyAccessToken(accessTokenCookies[0]);
       if (payload && typeof payload === 'object' && 'userId' in payload) {
         await logAuthEvent(prisma, { eventType: "LOGOUT", userId: payload.userId as string, req, success: true });
       } else {
@@ -984,8 +986,11 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
     });
 
     // Invalidate current session's JTI in Redis (force re-login)
-    const accessTokenCookie = req.cookies?.access_token;
-    if (accessTokenCookie) {
+    const accessTokenCookies = [
+      req.cookies?.platform_access_token,
+      req.cookies?.school_access_token,
+    ].filter((value): value is string => typeof value === "string" && value.length > 0);
+    for (const accessTokenCookie of accessTokenCookies) {
       const { verifyAccessToken } = await import("../lib/tokens");
       const payload = verifyAccessToken(accessTokenCookie);
       if (payload && "jti" in payload) {

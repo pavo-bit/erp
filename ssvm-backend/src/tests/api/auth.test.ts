@@ -68,8 +68,10 @@ describe('Auth API Routes', () => {
       
       const cookies = res.headers['set-cookie'] as unknown as string[];
       expect(cookies).toBeDefined();
-      expect(cookies.some((c: string) => c.includes('access_token='))).toBe(true);
-      expect(cookies.some((c: string) => c.includes('refresh_token='))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('school_access_token='))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('school_refresh_token='))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('access_token='))).toBe(false);
+      expect(cookies.some((c: string) => c.startsWith('refresh_token='))).toBe(false);
     });
 
     it('returns 401 for wrong password', async () => {
@@ -166,11 +168,12 @@ describe('Auth API Routes', () => {
     it('returns new access token for valid refresh token', async () => {
       const res = await request(app)
         .post('/api/v1/auth/refresh')
-        .set('Cookie', [`refresh_token=${validRefreshToken}`]);
+        .set('Cookie', [`school_refresh_token=${validRefreshToken}`]);
       
       expect(res.status).toBe(200);
       const cookies = res.headers['set-cookie'] as unknown as string[];
-      expect(cookies.some((c: string) => c.includes('access_token='))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('school_access_token='))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('access_token='))).toBe(false);
     });
 
     it('returns 401 for expired refresh token', async () => {
@@ -181,7 +184,7 @@ describe('Auth API Routes', () => {
       );
       const res = await request(app)
         .post('/api/v1/auth/refresh')
-        .set('Cookie', [`refresh_token=${expiredToken}`]);
+        .set('Cookie', [`school_refresh_token=${expiredToken}`]);
       
       expect(res.status).toBe(401);
     });
@@ -194,8 +197,8 @@ describe('Auth API Routes', () => {
       const res = await request(app).post('/api/v1/auth/logout');
       expect(res.status).toBe(200);
       const cookies = res.headers['set-cookie'] as unknown as string[];
-      expect(cookies.some((c: string) => c.includes('access_token=;'))).toBe(true);
-      expect(cookies.some((c: string) => c.includes('refresh_token=;'))).toBe(true);
+      expect(cookies.some((c: string) => c.includes('school_access_token=;'))).toBe(true);
+      expect(cookies.some((c: string) => c.includes('school_refresh_token=;'))).toBe(true);
     });
   });
 
@@ -207,7 +210,23 @@ describe('Auth API Routes', () => {
 
     it('returns user data when authenticated', async () => {
       const token = jwt.sign(
-        { userId: testUser.id, role: testUser.role, schoolId: testUser.schoolId },
+        { userId: testUser.id, role: testUser.role, schoolId: testUser.schoolId, aud: 'SCHOOL' },
+        getEnv().ACCESS_TOKEN_PRIVATE_KEY,
+        { algorithm: 'RS256', expiresIn: '1h' }
+      );
+
+      const res = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', [`school_access_token=${token}`]);
+
+      expect(res.status).toBe(200);
+      const returnedUser = res.body.data?.user || res.body.data;
+      expect(returnedUser.id).toBe(testUser.id);
+    });
+
+    it('returns 401 when only the legacy generic access_token cookie is provided', async () => {
+      const token = jwt.sign(
+        { userId: testUser.id, role: testUser.role, schoolId: testUser.schoolId, aud: 'SCHOOL' },
         getEnv().ACCESS_TOKEN_PRIVATE_KEY,
         { algorithm: 'RS256', expiresIn: '1h' }
       );
@@ -216,9 +235,7 @@ describe('Auth API Routes', () => {
         .get('/api/v1/auth/me')
         .set('Cookie', [`access_token=${token}`]);
 
-      expect(res.status).toBe(200);
-      const returnedUser = res.body.data?.user || res.body.data;
-      expect(returnedUser.id).toBe(testUser.id);
+      expect(res.status).toBe(401);
     });
   });
 

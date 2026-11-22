@@ -184,7 +184,7 @@ describe("Block M6 — School-Scoped Analytics API Suite", { timeout: 30000 }, (
 
     expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe("FORBIDDEN_PLATFORM_ROLE");
+    expect(res.body.code).toBe("WRONG_PORTAL");
   });
 
   it("strictly forbids Super Admin tokens on /school/trends with 403 Forbidden", async () => {
@@ -194,7 +194,7 @@ describe("Block M6 — School-Scoped Analytics API Suite", { timeout: 30000 }, (
 
     expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
-    expect(res.body.code).toBe("FORBIDDEN_PLATFORM_ROLE");
+    expect(res.body.code).toBe("WRONG_PORTAL");
   });
 
   it("returns isolated School A analytics overview to School A admin", async () => {

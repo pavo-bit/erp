@@ -41,6 +41,7 @@ export interface TokenPayload {
   role: string;
   name: string;
   schoolId?: string;
+  aud?: "PLATFORM" | "SCHOOL";
 }
 
 // ═══════════════════════════════════════════
@@ -98,7 +99,10 @@ import { getEnv } from "../config/env";
 
 export function signToken(payload: TokenPayload): string {
   const env = getEnv();
-  return jwt.sign(payload, env.ACCESS_TOKEN_PRIVATE_KEY, { algorithm: "RS256", expiresIn: env.ACCESS_TOKEN_EXPIRES_IN as jwt.SignOptions["expiresIn"] });
+  // Issuance-time default for legacy/test callers. Authentication itself never
+  // falls back to the user's role: the signed aud claim is authoritative.
+  const aud = payload.aud || (payload.role === "SUPER_ADMIN" ? "PLATFORM" : "SCHOOL");
+  return jwt.sign({ ...payload, aud }, env.ACCESS_TOKEN_PRIVATE_KEY, { algorithm: "RS256", expiresIn: env.ACCESS_TOKEN_EXPIRES_IN as jwt.SignOptions["expiresIn"] });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
@@ -126,6 +130,62 @@ export function verifyToken(token: string): TokenPayload | null {
 // ═══════════════════════════════════════════
 
 /**
+ * Normalize a request path for audience classification. Express exposes the full
+ * path in originalUrl; strip the query string and hash before matching.
+ */
+function normalizeRequestPath(path: string): string {
+  return path.split("?")[0].split("#")[0];
+}
+
+/**
+ * Platform-owned API surfaces. Everything else is a school-audience route.
+ * Path ownership is a server-side contract, never derived from a client header.
+ *
+ * Note: `/schools` collection endpoints and per-school platform management
+ * endpoints are platform-owned even though they live under the `/schools`
+ * mount. The school-audience `/schools/me/*` and `/schools/:id/onboarding`
+ * endpoints are handled separately.
+ */
+function isPlatformAudiencePath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  if (/\/platform(\/|$)|\/saas(\/|$)|\/super-admin(\/|$)/.test(normalized)) {
+    return true;
+  }
+  if (/\/admin\/(audit|backups|queues|billing)(\/|$)/.test(normalized)) {
+    return true;
+  }
+  if (/\/schools\/me(\/|$)/.test(normalized)) {
+    return false;
+  }
+  if (/\/schools\/?$/.test(normalized)) {
+    return true;
+  }
+  if (/\/schools\/[^/]+\/?$/.test(normalized)) {
+    return true;
+  }
+  if (/\/schools\/[^/]+\/(modules|setup|stats)(\/|$)/.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Endpoints intentionally served to both audiences. Route-level authorization
+ * (requireRole / tenant checks) still applies after authentication.
+ */
+function isDualAudiencePath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return (
+    /\/auth\/me(\/|$)/.test(normalized) ||
+    /\/shfi(\/|$)/.test(normalized) ||
+    /\/search(\/|$)/.test(normalized) ||
+    /\/admin\/governance-workflows(\/|$)/.test(normalized) ||
+    /\/finance\/governance(\/|$)/.test(normalized) ||
+    /\/schools\/[^/]+\/onboarding(\/|$)/.test(normalized)
+  );
+}
+
+/**
  * Primary authentication middleware (Audience-Separated Cookie Architecture).
  * Reads:
  *   - On PLATFORM routes: "platform_access_token" cookie
@@ -140,42 +200,43 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   const portalHeader = req.headers["x-portal"] ? String(req.headers["x-portal"]).toLowerCase() : undefined;
   const referer = req.headers.referer || req.headers.origin || "";
 
-  let isPlatformRoute = Boolean(
-    req.originalUrl?.includes("/platform") ||
-    req.baseUrl?.includes("/platform") ||
-    req.originalUrl?.includes("/saas") ||
-    req.baseUrl?.includes("/saas")
-  );
-
-  // If request arrives from a platform or school portal context, resolve audience accordingly
-  if (portalHeader === "super-admin" || portalHeader === "platform" || referer.includes(":3001") || referer.includes("super-admin")) {
-    isPlatformRoute = true;
-  } else if (portalHeader === "erp-admin" || referer.includes(":3000") || referer.includes("erp-admin")) {
-    isPlatformRoute = false;
-  }
-
-  const isDualAudienceRoute =
-    Boolean(req.originalUrl?.includes("/auth/me") || req.baseUrl?.includes("/auth/me")) &&
-    !portalHeader &&
-    !referer.includes(":3000") &&
-    !referer.includes(":3001");
+  const requestPath = req.originalUrl || req.baseUrl || "";
+  const isPlatformRoute = isPlatformAudiencePath(requestPath);
+  const isDualAudienceRoute = isDualAudiencePath(requestPath);
 
   const expectedAudience: "PLATFORM" | "SCHOOL" = isPlatformRoute ? "PLATFORM" : "SCHOOL";
 
-  // Auth middleware reads only the cookie of the route's audience
-  let audienceCookie: string | undefined;
+  // Auth middleware reads only the cookie of the route's audience. The dual-audience
+  // /auth/me endpoint may use the portal hint to choose which cookie to read.
+  let cookieAudience: "PLATFORM" | "SCHOOL" | undefined;
   if (isDualAudienceRoute) {
-    audienceCookie = req.cookies?.school_access_token || req.cookies?.platform_access_token || req.cookies?.access_token;
+    const portalPrefersPlatform =
+      portalHeader === "super-admin" ||
+      portalHeader === "platform" ||
+      referer.includes(":3001") ||
+      referer.includes("super-admin");
+    if (portalPrefersPlatform) {
+      cookieAudience = "PLATFORM";
+    } else if (req.cookies?.school_access_token) {
+      cookieAudience = "SCHOOL";
+    } else if (req.cookies?.platform_access_token) {
+      cookieAudience = "PLATFORM";
+    }
   } else {
-    audienceCookie = isPlatformRoute
-      ? req.cookies?.platform_access_token
-      : req.cookies?.school_access_token;
+    cookieAudience = expectedAudience;
   }
+
+  const audienceCookie =
+    cookieAudience === "PLATFORM"
+      ? req.cookies?.platform_access_token
+      : cookieAudience === "SCHOOL"
+        ? req.cookies?.school_access_token
+        : undefined;
 
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : undefined;
 
-  let token: string | undefined = audienceCookie || bearerToken;
+  const token: string | undefined = audienceCookie || bearerToken;
 
   if (!token) {
     // Cross-cookie check: did caller provide ONLY the opposite portal's cookie?
@@ -194,11 +255,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
-    // Fallback for legacy clients / test harnesses sending generic access_token cookie
-    token = req.cookies?.access_token;
-  }
-
-  if (!token) {
+    // Legacy generic access_token cookies are intentionally not accepted.
     res.status(401).json({ success: false, error: "Unauthorized — please log in" });
     return;
   }
@@ -378,46 +435,56 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       };
     }
 
-    if (portalHeader === "erp-admin" && req.user?.aud === "PLATFORM") {
+    // The validated "aud" claim must match the route's audience. There is no
+    // role-based fallback: a platform principal is not a school principal.
+    if (isDualAudienceRoute) {
+      if (req.user?.aud !== "PLATFORM" && req.user?.aud !== "SCHOOL") {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "WRONG_PORTAL",
+          code: "WRONG_PORTAL",
+          message: "Forbidden — token has no valid audience claim",
+        });
+        return;
+      }
+      if (cookieAudience && req.user.aud !== cookieAudience) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "WRONG_PORTAL",
+          code: "WRONG_PORTAL",
+          message: `Forbidden — invalid audience. Expected ${cookieAudience} credentials`,
+        });
+        return;
+      }
+      if (portalHeader === "erp-admin" && req.user.aud !== "SCHOOL") {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "WRONG_PORTAL",
+          code: "WRONG_PORTAL",
+          message: "Forbidden — invalid audience. Expected SCHOOL credentials",
+        });
+        return;
+      }
+      if ((portalHeader === "super-admin" || portalHeader === "platform") && req.user.aud !== "PLATFORM") {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "WRONG_PORTAL",
+          code: "WRONG_PORTAL",
+          message: "Forbidden — invalid audience. Expected PLATFORM credentials",
+        });
+        return;
+      }
+    } else if (req.user?.aud !== expectedAudience) {
       wrongPortalDenialsTotal.inc();
       res.status(403).json({
         success: false,
         error: "WRONG_PORTAL",
         code: "WRONG_PORTAL",
-        message: "Forbidden — invalid audience. Expected SCHOOL credentials",
-      });
-      return;
-    }
-
-    if (portalHeader === "super-admin" && req.user?.aud === "SCHOOL") {
-      wrongPortalDenialsTotal.inc();
-      res.status(403).json({
-        success: false,
-        error: "WRONG_PORTAL",
-        code: "WRONG_PORTAL",
-        message: "Forbidden — invalid audience. Expected PLATFORM credentials",
-      });
-      return;
-    }
-
-    if (isPlatformRoute && req.user?.aud && req.user.aud !== "PLATFORM") {
-      wrongPortalDenialsTotal.inc();
-      res.status(403).json({
-        success: false,
-        error: "WRONG_PORTAL",
-        code: "WRONG_PORTAL",
-        message: "Forbidden — invalid audience. Expected PLATFORM credentials",
-      });
-      return;
-    }
-
-    if (!isPlatformRoute && !isDualAudienceRoute && req.user?.aud === "PLATFORM" && req.user.role !== "SUPER_ADMIN" && req.user.role !== "SUPPORT_READONLY") {
-      wrongPortalDenialsTotal.inc();
-      res.status(403).json({
-        success: false,
-        error: "WRONG_PORTAL",
-        code: "WRONG_PORTAL",
-        message: "Forbidden — invalid audience. Expected SCHOOL credentials",
+        message: `Forbidden — invalid audience. Expected ${expectedAudience} credentials`,
       });
       return;
     }
@@ -581,14 +648,16 @@ export function requireSchoolAccess() {
 // ═══════════════════════════════════════════
 
 export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
-  const isPlatformRoute = req.originalUrl?.includes("/platform") || req.baseUrl?.includes("/platform");
+  const requestPath = req.originalUrl || req.baseUrl || "";
+  const isPlatformRoute = isPlatformAudiencePath(requestPath);
+  const isDualAudienceRoute = isDualAudiencePath(requestPath);
+  const expectedAudience: "PLATFORM" | "SCHOOL" = isPlatformRoute ? "PLATFORM" : "SCHOOL";
   const audienceCookie = isPlatformRoute
     ? req.cookies?.platform_access_token
     : req.cookies?.school_access_token;
-  const genericAccessToken = req.cookies?.access_token;
   const authHeader = req.headers.authorization;
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
-  const token = audienceCookie || genericAccessToken || bearerToken;
+  const token = audienceCookie || bearerToken;
 
   if (!token) {
     next();
@@ -597,7 +666,8 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
 
   let payload: AccessTokenPayload | TokenPayload | null = verifyAccessToken(token);
   if (!payload) payload = verifyToken(token);
-  if (!payload) {
+  const tokenAudience = payload && "aud" in payload ? payload.aud : undefined;
+  if (!payload || (tokenAudience !== expectedAudience && !isDualAudienceRoute)) {
     next();
     return;
   }
@@ -612,9 +682,9 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
         schoolId: true, branchId: true,
       },
     });
-    if (user && user.isActive) req.user = user;
+    if (user && user.isActive) req.user = { ...user, aud: tokenAudience };
   } catch (err) {
-    logger.warn({ err }, "Optional auth DB error — continuing without user");
+    logger.warn({ err }, "Optional auth DB error - continuing without user");
   }
 
   next();

@@ -190,7 +190,7 @@ describe("School dashboard charts API", { timeout: 30000 }, () => {
       .get("/api/v1/analytics/school/charts")
       .set("Authorization", `Bearer ${superAdminToken}`);
     expect(platform.status).toBe(403);
-    expect(platform.body.code).toBe("FORBIDDEN_PLATFORM_ROLE");
+    expect(platform.body.code).toBe("WRONG_PORTAL");
   });
 
   it("returns academic-session enrolments and confirmed payment/refund activity for School A only", async () => {
