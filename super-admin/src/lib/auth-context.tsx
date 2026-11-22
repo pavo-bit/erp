@@ -56,7 +56,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: true, requires2FA: true, tempToken: pendingToken };
       }
       
-      if (!data.success) return { success: false, error: data.error || "Login failed" };
+      if (!data.success) {
+        const errorMsg = typeof data.error === "string" ? data.error : data.message || "Login failed";
+        return { success: false, error: errorMsg };
+      }
       const user = data.data?.user || data.data;
       if (user?.role !== "SUPER_ADMIN") return { success: false, error: "Super Admin access only" };
       

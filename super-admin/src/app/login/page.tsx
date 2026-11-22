@@ -675,9 +675,8 @@ export default function LoginPage() {
   // Demo auto-fill helper
   const handleQuickFill = () => {
     handleEmailInput("mayureshmohanty07@gmail.com");
-    setTimeout(() => {
-      handlePasswordInput("85g6010127");
-    }, 1800);
+    handlePasswordInput("85g6010127");
+    executePullingTimeline(true, true);
   };
 
   // Login Submission
@@ -685,6 +684,15 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
+
+    const submitEmail = (email || emailInputRef.current?.value || "").trim();
+    const submitPassword = password || passwordInputRef.current?.value || "";
+
+    if (!submitEmail || !submitPassword) {
+      setError("Email and password are required");
+      setLoading(false);
+      return;
+    }
 
     if (requires2FA) {
       const res = await verify2FA(tempToken, otp);
@@ -695,7 +703,7 @@ export default function LoginPage() {
       return;
     }
 
-    const res = await login(email, password);
+    const res = await login(submitEmail, submitPassword);
     if (res.requires2FA) {
       setRequires2FA(true);
       setTempToken(res.tempToken || "");
