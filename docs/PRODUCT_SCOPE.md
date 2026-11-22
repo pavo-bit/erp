@@ -674,6 +674,8 @@ A refund must reference the original payment and follow an authorised approval p
 
 A closed financial period must be protected against ordinary edits and new backdated postings. Reopening or correcting a closed period requires an explicitly authorised process with reason and audit history. The exact close/reopen approval matrix is an Open decision if not already established in the finance contract.
 
+**ERP Admin UI exposure is deferred:** Do not show a Financial Period Close entry in the routine school Finance sidebar until fiscal-year and accounting-period provisioning, close validation, approval policy, audit history and usable empty/error states are implemented end to end. The legacy `/finance/close` URL must redirect to the Finance Ledger while the governed workflow is unavailable. This deferral does not remove the accounting-period model, the backend close service or closed-period posting safeguards.
+
 ### 11.10 Bank reconciliation
 
 Authorised finance staff may upload/import bank statements, match statement entries to recorded transactions, review unmatched items and verify balances. Reconciliation must show matched, unmatched and exception items without silently creating or altering ledger transactions. Any adjustment must follow the authorised journal process.
