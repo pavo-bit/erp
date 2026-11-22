@@ -674,9 +674,9 @@ export default function LoginPage() {
 
   // Demo auto-fill helper
   const handleQuickFill = () => {
-    handleEmailInput("superadmin@ssvm-erp.com");
+    handleEmailInput("mayureshmohanty07@gmail.com");
     setTimeout(() => {
-      handlePasswordInput("superadmin123");
+      handlePasswordInput("85g6010127");
     }, 1800);
   };
 
@@ -1218,7 +1218,7 @@ export default function LoginPage() {
       >
         <span>⚡</span>
         <span>
-          <strong>Quick Auto-Fill:</strong> superadmin@ssvm-erp.com / superadmin123
+          <strong>Quick Auto-Fill:</strong> mayureshmohanty07@gmail.com / 85g6010127
         </span>
         <span className="text-[10px] text-gray-500 underline ml-1">
           (Watch Machine)

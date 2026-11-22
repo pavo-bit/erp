@@ -35,11 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(r => { const token = r.headers.get("X-CSRF-Token"); if (token) window.sessionStorage.setItem("csrfToken", token); return r.ok ? r.json() : null; })
       .then(data => {
         if (data?.data?.role === "SUPER_ADMIN") setUser(data.data);
-        else { setUser(null); router.push("/login"); }
+        else setUser(null);
       })
-      .catch(() => { setUser(null); router.push("/login"); })
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, []);
 
   const login = async (email: string, password: string) => {
     try {
@@ -50,14 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       
-      if (data.requires2FA) {
-        return { success: true, requires2FA: true, tempToken: data.tempToken };
+      const requires2FA = Boolean(data?.data?.requires2FA || data?.requires2FA);
+      const pendingToken = data?.data?.pendingToken || data?.tempToken;
+      if (requires2FA) {
+        return { success: true, requires2FA: true, tempToken: pendingToken };
       }
       
       if (!data.success) return { success: false, error: data.error || "Login failed" };
-      if (data.data.user.role !== "SUPER_ADMIN") return { success: false, error: "Super Admin access only" };
+      const user = data.data?.user || data.data;
+      if (user?.role !== "SUPER_ADMIN") return { success: false, error: "Super Admin access only" };
       
-      setUser(data.data.user);
+      setUser(user);
       router.push("/dashboard");
       return { success: true };
     } catch {
