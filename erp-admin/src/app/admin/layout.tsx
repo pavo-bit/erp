@@ -147,7 +147,6 @@ const NAV_GROUPS: NavGroupDefinition[] = [
       { icon: "⚠️", label: "Payments & Dues", href: "/admin/fees/defaulters", moduleCode: "FINANCE" },
       { icon: "📒", label: "Receipts & General Ledger", href: "/admin/fees/ledger", moduleCode: "FINANCE" },
       { icon: "💵", label: "Cashier Fee Collection", href: "/finance/fee-collection", moduleCode: "FINANCE" },
-      { icon: "🔒", label: "Financial Period Close", href: "/finance/close", moduleCode: "FINANCE" },
     ],
   },
 
