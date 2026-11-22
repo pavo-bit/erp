@@ -13,7 +13,7 @@ import logger from "./lib/logger";
  */
 async function bootstrap(): Promise<void> {
   await loadSecretsFromAWS();
-  validateEnvironment();
+  await validateEnvironment();
   startPeriodicRefresh();
 
   const [

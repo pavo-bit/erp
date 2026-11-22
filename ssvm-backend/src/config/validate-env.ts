@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PrismaClient } from "@prisma/client";
 
 /**
  * Comprehensive startup environment validation.
@@ -69,13 +70,47 @@ const developmentSecretsSchema = z.object({
   FIELD_ENCRYPTION_KEY: z.string().min(1),
 });
 
+const LEGACY_GRAFANA_PASSWORD = "grafana_ro_secure_pass_2026";
+
+async function checkGrafanaLegacyPassword(): Promise<void> {
+  if (process.env.NODE_ENV !== "production") return;
+
+  const baseUrl = process.env.DATABASE_URL_GRAFANA || process.env.DIRECT_URL || process.env.DATABASE_URL;
+  if (!baseUrl) return;
+
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return;
+  }
+  url.username = "ssvm_grafana_ro";
+  url.password = LEGACY_GRAFANA_PASSWORD;
+
+  const client = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+  try {
+    await client.$queryRawUnsafe("SELECT 1");
+    console.error("\n═══════════════════════════════════════════");
+    console.error("❌ ENVIRONMENT VALIDATION FAILED");
+    console.error("═══════════════════════════════════════════\n");
+    console.error("  • GRAFANA_DB_PASSWORD: ssvm_grafana_ro still accepts the legacy committed password.");
+    console.error("    Rotate it with: GRAFANA_DB_PASSWORD=... node scripts/rotate-grafana-password.js");
+    console.error("\nFATAL: Cannot start with an unrotated Grafana read-only password. Exiting.");
+    process.exit(1);
+  } catch {
+    // Expected: authentication rejected.
+  } finally {
+    await client.$disconnect().catch(() => {});
+  }
+}
+
 /**
  * Validate all environment variables at startup.
  * Collects ALL errors and reports them at once, rather than one at a time.
  * 
  * @throws Error with all validation failures if any secrets are missing/invalid
  */
-export function validateEnvironment(): void {
+export async function validateEnvironment(): Promise<void> {
   const isProduction = process.env.NODE_ENV === "production";
   const schema = isProduction ? productionSecretsSchema : developmentSecretsSchema;
 
@@ -107,6 +142,7 @@ export function validateEnvironment(): void {
     console.error("FATAL: Cannot start with invalid environment. Exiting.");
     process.exit(1);
   } else {
+    await checkGrafanaLegacyPassword();
     console.log(`✅ Environment validation passed (${isProduction ? "production" : "development"} mode)`);
   }
 }
