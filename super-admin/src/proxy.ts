@@ -16,6 +16,18 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
+  // When visiting the platform login page, purge cross-portal and legacy auth cookies
+  // to prevent browser-level cross-origin CSRF conflicts from localhost:3000
+  if (isLoginPage) {
+    const response = NextResponse.next();
+    response.cookies.delete('access_token');
+    response.cookies.delete('auth_token');
+    response.cookies.delete('refresh_token');
+    response.cookies.delete('school_access_token');
+    response.cookies.delete('school_refresh_token');
+    return response;
+  }
+
   return NextResponse.next();
 }
 
