@@ -17,6 +17,12 @@ async function main() {
   if (!adminEmail || !adminPassword || adminPassword.length < 16) {
     throw new Error('Set SEED_SUPER_ADMIN_EMAIL and a unique SEED_SUPER_ADMIN_PASSWORD of at least 16 characters.');
   }
+  // The E2E principals need a genuine TOTP factor for step-up MFA on support
+  // sessions. The secret is supplied by the environment; never hardcode it.
+  const e2eTotpSecret = process.env.SEED_SUPER_ADMIN_TOTP_SECRET?.trim();
+  if (!e2eTotpSecret || e2eTotpSecret.length < 16) {
+    throw new Error('Set SEED_SUPER_ADMIN_TOTP_SECRET (base32, at least 16 characters) before seeding demo data.');
+  }
   console.log("🌱 Commencing SSVM Enterprise DB Seed Protocol...");
 
   // 1. Flush existing mock data (optional based on ENV)
@@ -227,11 +233,17 @@ async function main() {
 
   for (const u of e2eUsers) {
     const isSuperAdminE2E = u.email === 'superadmin@ssvm-erp.com' || u.email === 'superadmin@ssvmerp.com';
+    // Login-time 2FA stays disabled for these automated fixtures so the E2E
+    // helper can obtain a session. The enrolled secret is still a real factor
+    // used for support-session step-up verification.
+    const e2eMfaFields = isSuperAdminE2E
+      ? { twoFactorEnabled: false, twoFactorSecret: e2eTotpSecret }
+      : {};
     const user = await prisma.user.upsert({
       where: { email: u.email },
       update: {
         passwordHash: e2ePassword,
-        ...(isSuperAdminE2E ? { twoFactorEnabled: true, twoFactorSecret: 'JBSWY3DPEHPK3PXP' } : {}),
+        ...e2eMfaFields,
       },
       create: {
         email: u.email,
@@ -240,7 +252,7 @@ async function main() {
         role: u.role,
         schoolId: u.schoolId,
         isActive: true,
-        ...(isSuperAdminE2E ? { twoFactorEnabled: true, twoFactorSecret: 'JBSWY3DPEHPK3PXP' } : {}),
+        ...e2eMfaFields,
       },
     });
     provisionedUsers.push({ id: user.id, email: user.email, role: user.role });

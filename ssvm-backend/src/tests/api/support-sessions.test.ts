@@ -168,6 +168,55 @@ describe("Block M7 — Platform Health & Support Session Suite", { timeout: 3000
       expect(res.body.error).toContain("MFA enrollment is required");
     });
 
+    it("rejects common demo TOTP codes even when ALLOW_DEMO_SEED is true", async () => {
+      const previous = process.env.ALLOW_DEMO_SEED;
+      process.env.ALLOW_DEMO_SEED = "true";
+      try {
+        for (const code of ["000000", "123456"]) {
+          const res = await request(app)
+            .post("/api/v1/platform/support-sessions/request")
+            .set("Authorization", `Bearer ${platformSuperAdminToken}`)
+            .send({
+              schoolId: testSchoolId,
+              reason: "Attempted demo-code MFA bypass",
+              durationMinutes: 15,
+              mfaCode: code,
+            });
+
+          expect(res.status).toBe(401);
+          expect(res.body.code).toBe("INVALID_MFA_CODE");
+        }
+      } finally {
+        if (previous === undefined) {
+          delete process.env.ALLOW_DEMO_SEED;
+        } else {
+          process.env.ALLOW_DEMO_SEED = previous;
+        }
+      }
+    });
+
+    it("accepts step-up TOTP from an enrolled secret even when login-time 2FA is disabled", async () => {
+      const stepUpAdmin = await createTestUser(Role.SUPER_ADMIN);
+      const stepUpSecret = generateSecret();
+      await db.user.update({
+        where: { id: stepUpAdmin.user.id },
+        data: { twoFactorEnabled: false, twoFactorSecret: stepUpSecret },
+      });
+
+      const res = await request(app)
+        .post("/api/v1/platform/support-sessions/request")
+        .set("Authorization", `Bearer ${stepUpAdmin.token}`)
+        .send({
+          schoolId: testSchoolId,
+          reason: "Step-up MFA with login 2FA disabled",
+          durationMinutes: 15,
+          mfaCode: generateSync({ secret: stepUpSecret }),
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+    });
+
     it("successfully requests support session with valid TOTP code", async () => {
       const validTotp = generateSync({ secret: userMfaSecret });
 

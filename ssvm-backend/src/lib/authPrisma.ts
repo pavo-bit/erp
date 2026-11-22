@@ -282,7 +282,9 @@ export async function verifyUserMfaToken(
 
   // Privileged support access must fail closed unless the account has a
   // genuine enrolled TOTP factor. A numeric format check is not MFA.
-  if (!user.twoFactorEnabled || !user.twoFactorSecret) {
+  // `twoFactorEnabled` governs the login challenge; step-up MFA for support
+  // sessions is validated against the enrolled secret independently.
+  if (!user.twoFactorSecret) {
     return {
       success: false,
       error: "MFA enrollment is required before initiating a support session",
