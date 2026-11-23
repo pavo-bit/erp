@@ -325,7 +325,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .sa-shell main a[class*="text-white"][class*="bg-"],
 .sa-shell main button[class*="bg-blue-600"],
 .sa-shell main button[class*="bg-indigo-600"],
-.sa-shell main button[class*="bg-purple-600"] {
+.sa-shell main button[class*="bg-purple-600"],
+.sa-shell main button[class*="bg-emerald-600"],
+.sa-shell main button[class*="bg-green-600"] {
   color: #ffffff !important;
   background: linear-gradient(145deg, #ff7040, #ed4f1b) !important;
   border-color: #ef5b29 !important;
@@ -344,6 +346,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .sa-shell main [class*="bg-cyan-"] { background-color: #eeeeee !important; }
 .sa-shell main [class*="text-blue-"],
 .sa-shell main [class*="text-cyan-"] { color: #8a8a8a !important; }
+.sa-shell main button[class*="bg-emerald-"],
+.sa-shell main button[class*="bg-green-"] { color: #ffffff !important; }
 .sa-shell main [class*="bg-gradient-to-r"],
 .sa-shell main [class*="bg-gradient-to-br"] {
   background-image: linear-gradient(135deg, #fafafa, #e9e9e9) !important;

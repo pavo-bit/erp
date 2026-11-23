@@ -228,7 +228,7 @@ Grafana and platform-wide infrastructure dashboards are reserved for the Super A
 
 ### 5.7 Super Admin visual and interaction standard
 
-The Super Admin is the platform-governance console and MUST use a restrained, professional light visual system: warm white surfaces, walnut/wood-brown primary accents, soft neutral borders, readable dark text and limited semantic colours for success, warning and danger. The visual language must remain distinct from the school ERP portals while staying within the SSVM ERP product identity.
+The Super Admin is the platform-governance console and MUST use a restrained, professional light visual system inspired by minimal metronome and instrument-control interfaces: matte white and very light grey surfaces, soft raised and inset neumorphic shadows, thin graphite typography, generous whitespace, rounded tactile controls and one vivid orange interaction accent. Success, warning and danger colours remain semantic and restrained. Do not use wood textures, brown as the primary accent, neon gradients or dark glassmorphism in the normal Super Admin workspace. Grafana may retain its own dark visual language inside the monitoring frame.
 
 The shared Super Admin shell MUST provide a persistent, grouped navigation sidebar on desktop, an accessible mobile navigation drawer, a compact top bar, breadcrumbs, consistent page headers, responsive content widths and a clear signed-in platform-operator identity.
 
