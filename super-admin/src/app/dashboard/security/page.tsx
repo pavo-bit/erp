@@ -1,289 +1,92 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import {
-  Shield,
-  ShieldAlert,
-  Lock,
-  UserX,
-  FileText,
-  KeyRound,
-  RefreshCw,
-  Search,
-  Filter,
-  CheckCircle2,
-  AlertTriangle,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Activity, FileText, KeyRound, LockKeyhole, RefreshCw, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import GrafanaDashboardSection from "@/components/GrafanaDashboardSection";
 import { useSecurityAuditLogs } from "@/lib/api";
+import { EmptyState, MetricCard, PageIntro, Panel, StatusPill } from "@/components/PlatformUI";
 
 interface AuditLogEntry {
-  id: string;
-  action: string;
-  details?: any;
-  ipAddress?: string;
-  userAgent?: string;
-  createdAt: string;
-  user?: {
-    id: string;
-    name?: string;
-    email?: string;
-  };
-  school?: {
-    id: string;
-    name?: string;
-  };
+  id: string; action: string; details?: unknown; ipAddress?: string; userAgent?: string; createdAt: string;
+  user?: { id: string; name?: string; email?: string };
+  school?: { id: string; name?: string };
 }
-
-// Masking helper: Zero personal data exposed
 function maskEmail(email?: string): string {
   if (!email) return "SYSTEM";
-  const [user, domain] = email.split("@");
+  const [user,domain]=email.split("@");
   if (!domain) return "ANONYMOUS";
-  const maskedUser = user.length <= 2 ? "**" : `${user[0]}***${user[user.length - 1]}`;
-  const domainParts = domain.split(".");
-  const maskedDomain = domainParts.length > 1
-    ? `${domainParts[0][0]}***.${domainParts.slice(1).join(".")}`
-    : "host.internal";
-  return `${maskedUser}@${maskedDomain}`;
+  const userMask=user.length<=2 ? "**" : user[0]+"***"+user[user.length-1];
+  const parts=domain.split(".");
+  const domainMask=parts.length>1 ? parts[0][0]+"***."+parts.slice(1).join(".") : "host.internal";
+  return userMask+"@"+domainMask;
 }
-
 function maskIp(ip?: string): string {
   if (!ip) return "INTERNAL";
-  const parts = ip.split(".");
-  if (parts.length === 4) {
-    return `${parts[0]}.${parts[1]}.***.***`;
-  }
-  return "INTERNAL / MASKED";
+  const parts=ip.split(".");
+  return parts.length===4 ? parts[0]+"."+parts[1]+".***.***" : "MASKED";
 }
 
 export default function SecurityCenterPage() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "events">("dashboard");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [actionFilter, setActionFilter] = useState("ALL");
-
-  const { data: logsData, error, isLoading, mutate } = useSecurityAuditLogs();
-  const rawLogs: AuditLogEntry[] = Array.isArray(logsData) ? logsData : [];
-
-  // Filter logs without exposing personal data
-  const filteredLogs = rawLogs.filter((log) => {
-    const matchesSearch =
-      searchQuery === "" ||
-      log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (log.school?.name && log.school.name.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const matchesAction = actionFilter === "ALL" || log.action === actionFilter;
-
-    return matchesSearch && matchesAction;
-  });
-
-  const uniqueActions = Array.from(new Set(rawLogs.map((l) => l.action))).slice(0, 10);
+  const [activeView,setActiveView]=useState<"overview"|"events">("overview");
+  const [searchQuery,setSearchQuery]=useState("");
+  const [actionFilter,setActionFilter]=useState("ALL");
+  const {data,error,isLoading,mutate}=useSecurityAuditLogs();
+  const logs:AuditLogEntry[]=Array.isArray(data)?data:[];
+  const filteredLogs=useMemo(()=>logs.filter((log)=>{
+    const query=searchQuery.trim().toLowerCase();
+    const match=!query || log.action.toLowerCase().includes(query) ||
+      (log.school?.name||"").toLowerCase().includes(query) ||
+      (log.user?.email||"").toLowerCase().includes(query);
+    return match && (actionFilter==="ALL" || log.action===actionFilter);
+  }),[logs,searchQuery,actionFilter]);
+  const actions=Array.from(new Set(logs.map(log=>log.action))).sort();
+  const schoolContexts=new Set(logs.map(log=>log.school?.id).filter(Boolean)).size;
+  const latestEvent=logs.length?[...logs].sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())[0]:undefined;
 
   return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center text-lg shadow-[0_0_15px_rgba(244,63,94,0.25)]">
-              🛡️
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-white font-[var(--font-heading)]">
-                Security Operations Center (SOC)
-              </h1>
-              <p className="text-xs text-[var(--color-text-secondary)] mt-0.5 font-[var(--font-heading)]">
-                Real-time security telemetry, fail-closed guardrails, and sanitized immutable audit trails
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex items-center p-1 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)]">
-          <button
-            onClick={() => setActiveTab("dashboard")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "dashboard"
-                ? "bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/30"
-                : "text-[var(--color-text-secondary)] hover:text-white"
-            }`}
-          >
-            📊 Security Dashboard
-          </button>
-          <button
-            onClick={() => setActiveTab("events")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "events"
-                ? "bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/30"
-                : "text-[var(--color-text-secondary)] hover:text-white"
-            }`}
-          >
-            📋 Sanitized Audit Stream
-          </button>
-        </div>
+    <div className="space-y-6">
+      <PageIntro eyebrow="Trust & governance" title="Security Center" description="Platform security telemetry, protected access controls and privacy-aware audit history."
+        action={<button type="button" onClick={()=>mutate()} className="sa-secondary-button"><RefreshCw className={"h-3.5 w-3.5 "+(isLoading?"animate-spin":"")}/> Refresh events</button>} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Audit events returned" value={error?"—":logs.length.toLocaleString("en-IN")} helper="Current audit API result set" icon={FileText} loading={isLoading}/>
+        <MetricCard label="Distinct action types" value={error?"—":actions.length.toLocaleString("en-IN")} helper="Action categories in returned events" icon={Activity} accent="#9a7955" loading={isLoading}/>
+        <MetricCard label="School contexts" value={error?"—":schoolContexts.toLocaleString("en-IN")} helper="Distinct tenant contexts represented" icon={ShieldCheck} accent="#64816e" loading={isLoading}/>
+        <MetricCard label="Most recent event" value={latestEvent?new Date(latestEvent.createdAt).toLocaleDateString("en-IN"):error?"—":"None"} helper={latestEvent?new Date(latestEvent.createdAt).toLocaleTimeString("en-IN"):"From returned audit events"} icon={KeyRound} accent="#8b765f" loading={isLoading}/>
       </div>
 
-      {/* Security Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-lg">
-            <Lock className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              RLS Policy Status
-            </div>
-            <div className="text-sm font-bold text-emerald-400">ENFORCED (Fail-Closed)</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-lg">
-            <KeyRound className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Step-Up MFA Gates
-            </div>
-            <div className="text-sm font-bold text-indigo-400">Active (TOTP / Otplib)</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-lg">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Rate Limit Protection
-            </div>
-            <div className="text-sm font-bold text-amber-400">Redis Distributed Limiter</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center text-lg">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Audit Stream Volume
-            </div>
-            <div className="text-sm font-bold text-white">{rawLogs.length} Events Logged</div>
-          </div>
-        </div>
+      <div className="flex flex-wrap gap-2 rounded-xl border border-[#e9e1d7] bg-white p-1.5">
+        <button type="button" onClick={()=>setActiveView("overview")} className={"rounded-lg px-4 py-2 text-[11px] font-bold transition "+(activeView==="overview"?"bg-[#76583b] text-white":"text-[#786c60] hover:bg-[#f7f3ed]")}>Security telemetry</button>
+        <button type="button" onClick={()=>setActiveView("events")} className={"rounded-lg px-4 py-2 text-[11px] font-bold transition "+(activeView==="events"?"bg-[#76583b] text-white":"text-[#786c60] hover:bg-[#f7f3ed]")}>Audit event registry</button>
       </div>
 
-      {/* Main Content Area */}
-      {activeTab === "dashboard" ? (
-        <GrafanaDashboardSection
-          dashboardUid="ssvm_security_events"
-          dashboardSlug="security-events-and-guardrails"
-          title="Security Events & Threat Guardrails"
-          description="Live Prometheus telemetry monitoring auth failures, lockouts, CSRF checks, and webhook validations"
-          hideViewOptions={true}
-        />
-      ) : (
-        <div className="bg-[var(--color-bg-card)] rounded-2xl border border-[var(--color-border-dark)] overflow-hidden shadow-xl">
-          <div className="p-6 border-b border-[var(--color-border-dark)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-white font-[var(--font-heading)]">
-                Sanitized Platform Security Events
-              </h3>
-              <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                Zero personal data: emails, student records, and IP addresses are strictly masked
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Filter events..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
-                />
-              </div>
-
-              <select
-                value={actionFilter}
-                onChange={(e) => setActionFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-rose-500"
-              >
-                <option value="ALL">All Actions</option>
-                {uniqueActions.map((act) => (
-                  <option key={act} value={act}>
-                    {act}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                onClick={() => mutate()}
-                className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-white transition"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              </button>
-            </div>
+      {activeView==="overview"?(
+        <>
+          <GrafanaDashboardSection dashboardUid="ssvm_security_events" dashboardSlug="security-events-and-guardrails"
+            title="Security telemetry" description="Authentication failures, lockouts, CSRF checks and webhook validation signals from the platform observability stack." hideViewOptions/>
+          <Panel title="Recent audit activity" description="Latest events returned by the audit log API." action={<button type="button" onClick={()=>setActiveView("events")} className="text-[11px] font-bold text-[#76583b]">View registry →</button>} bodyClassName="p-0">
+            {isLoading?<div className="p-8 text-center text-[11px] text-[#928679]">Loading audit events…</div>
+              :error?<div className="p-6 text-[12px] text-[#9a5146]">Audit events could not be loaded. No security status is inferred from a failed request.</div>
+              :logs.length===0?<EmptyState icon={FileText} title="No audit events returned" description="The audit service returned an empty event set."/>
+              :<div className="sa-table-wrap"><table className="sa-table"><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>School context</th><th>Masked IP</th></tr></thead><tbody>
+                {logs.slice(0,6).map(log=><tr key={log.id}><td>{new Date(log.createdAt).toLocaleString("en-IN")}</td><td className="font-semibold text-[#4b3b2b]">{log.action}</td><td>{maskEmail(log.user?.email)}</td><td>{log.school?.name||"Platform / global"}</td><td className="font-mono text-[10px]">{maskIp(log.ipAddress)}</td></tr>)}
+              </tbody></table></div>}
+          </Panel>
+        </>
+      ):(
+        <Panel title="Sanitized platform audit stream" description="Personal identifiers and network details are masked in this view." bodyClassName="p-0">
+          <div className="flex flex-col gap-3 border-b border-[#f0ebe5] p-4 sm:flex-row">
+            <div className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a09283]"/><input className="sa-input pl-10" value={searchQuery} onChange={event=>setSearchQuery(event.target.value)} placeholder="Search action, school or masked actor"/></div>
+            <select className="sa-input min-w-[190px] sm:w-auto" value={actionFilter} onChange={event=>setActionFilter(event.target.value)}><option value="ALL">All actions</option>{actions.map(action=><option key={action} value={action}>{action}</option>)}</select>
           </div>
-
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/60 text-slate-400 font-mono text-[11px] uppercase border-b border-slate-800">
-                <tr>
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Action</th>
-                  <th className="py-3 px-4">Actor (Masked)</th>
-                  <th className="py-3 px-4">School Context</th>
-                  <th className="py-3 px-4">IP (Masked)</th>
-                  <th className="py-3 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800 text-slate-300">
-                {filteredLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500">
-                      No matching security events recorded.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-900/40 transition">
-                      <td className="py-3 px-4 font-mono text-slate-400">
-                        {new Date(log.createdAt).toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4 font-bold text-white">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono text-[11px]">
-                          {log.action}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-400">
-                        {maskEmail(log.user?.email)}
-                      </td>
-                      <td className="py-3 px-4 text-slate-300">
-                        {log.school?.name || "Global / SaaS"}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-500">
-                        {maskIp(log.ipAddress)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold text-[11px]">
-                          <CheckCircle2 className="w-3 h-3" /> Logged
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          {isLoading?<div className="p-8 text-center text-[11px] text-[#928679]">Loading audit registry…</div>
+            :error?<div className="p-6 text-[12px] text-[#9a5146]">Unable to load audit events. Refresh after checking the platform API.</div>
+            :filteredLogs.length===0?<EmptyState icon={Search} title="No matching audit events" description="Try a different filter or search phrase."/>
+            :<div className="sa-table-wrap"><table className="sa-table"><thead><tr><th>Timestamp</th><th>Action</th><th>Actor (masked)</th><th>School context</th><th>IP address (masked)</th><th>Record</th></tr></thead><tbody>
+              {filteredLogs.map(log=><tr key={log.id}><td className="whitespace-nowrap">{new Date(log.createdAt).toLocaleString("en-IN")}</td><td><span className="font-semibold text-[#4b3b2b]">{log.action}</span></td><td>{maskEmail(log.user?.email)}</td><td>{log.school?.name||"Platform / global"}</td><td className="font-mono text-[10px]">{maskIp(log.ipAddress)}</td><td><StatusPill status="RECORDED"/></td></tr>)}
+            </tbody></table></div>}
+        </Panel>
       )}
+      <div className="flex items-start gap-2 rounded-xl border border-[#e9e1d7] bg-[#faf8f5] p-4 text-[10px] leading-5 text-[#85796c]"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-[#806144]"/>This screen displays returned audit records and Grafana telemetry. It does not claim that every security control is currently healthy merely because the page loaded.</div>
     </div>
   );
 }

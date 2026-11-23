@@ -1,98 +1,93 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Activity, BarChart3, TrendingUp, Users, ShieldAlert, CheckCircle2 } from "lucide-react";
-import { useSaasMetrics, useShfiOverview } from "@/lib/api";
-import GrafanaDashboardSection from "@/components/GrafanaDashboardSection";
+import Link from "next/link";
+import { Activity, ArrowRight, BarChart3, Building2, FileCheck2, GraduationCap, IndianRupee, Users } from "lucide-react";
+import { useSchools, useSaasMetrics } from "@/lib/api";
+import { EmptyState, HorizontalBarList, MetricCard, PageIntro, Panel, StatusPill } from "@/components/PlatformUI";
+
+interface SchoolRecord { id: string; name: string; status?: string; isActive?: boolean; _count?: { students?: number; teachers?: number }; }
+interface Metrics {
+  schools?: { total?: number; active?: number; suspended?: number };
+  users?: { activeStudents?: number; activeTeachers?: number };
+  financials?: { totalInvoices?: number; paidInvoices?: number; collectionRatePercentage?: number; totalRevenueCollected?: number | string };
+  subscriptions?: { breakdown?: Array<{ status: string; count: number }> };
+  recentRegistrations?: Array<{ id: string; schoolName: string; principalName: string; email: string; status: string; createdAt: string }>;
+}
+function formatINR(value: number | string | undefined) {
+  if (value === undefined || value === null || !Number.isFinite(Number(value))) return "—";
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(value));
+}
 
 export default function AnalyticsPage() {
-  const { data: metricsData, isLoading: metricsLoading } = useSaasMetrics();
-  const { data: healthData, isLoading: healthLoading } = useShfiOverview();
-
-  const metrics = metricsData || {
-    tenants: { total: 0, active: 0, pending: 0 },
-    subscriptions: { active: 0, totalRevenueMonthly: 0 },
-    users: { totalStudents: 0, totalTeachers: 0, totalUsers: 0 },
-  };
-
-  const health = healthData || {
-    overallStatus: "HEALTHY",
-    uptimeSeconds: 0,
-    metrics: { openIncidents: 0, criticalIncidents: 0, memoryUsageMB: 0 },
-  };
+  const { data: metricsData, error: metricsError, isLoading: metricsLoading } = useSaasMetrics();
+  const { data: schoolsData, error: schoolsError, isLoading: schoolsLoading } = useSchools();
+  const metrics = (metricsData || {}) as Metrics;
+  const schools: SchoolRecord[] = Array.isArray(schoolsData) ? schoolsData : [];
+  const subscriptionItems = (metrics.subscriptions?.breakdown || []).map((item) => ({ label: item.status.replace(/_/g," "), value: Number(item.count || 0) }));
+  const tenantStatusItems = metrics.schools ? [
+    { label: "Active schools", value: Number(metrics.schools.active || 0) },
+    { label: "Other / suspended", value: Math.max(0, Number(metrics.schools.total || 0) - Number(metrics.schools.active || 0)) },
+  ] : [];
+  const largestSchools = [...schools].sort((a,b) => Number(b._count?.students || 0) - Number(a._count?.students || 0)).slice(0,7);
 
   return (
-    <div className="max-w-[1600px] mx-auto animate-in fade-in duration-500 space-y-8 pt-2">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
-          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold uppercase tracking-widest mb-4">
-            <Activity className="w-4 h-4" /> Global Telemetrics & SHFI
-          </motion.div>
-          <h1 className="text-[40px] font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-amber-200 to-slate-400 font-[var(--font-heading)] leading-tight">
-            Network Analytics
-          </h1>
-          <p className="text-[15px] text-slate-400 mt-2 font-medium max-w-xl">
-            Real-time insights across all isolated environments, resource utilization, and SaaS metric tracking.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageIntro eyebrow="Platform intelligence" title="Global Analytics" description="Aggregated adoption, tenant, subscription and school-fee indicators across the SSVM ERP network."
+        action={<Link href="/dashboard/infrastructure" className="sa-secondary-button"><Activity className="h-4 w-4" /> Infrastructure telemetry <ArrowRight className="h-3.5 w-3.5" /></Link>} />
+      {(metricsError || schoolsError) ? <div className="rounded-xl border border-[#ead4cd] bg-[#fff7f5] px-4 py-3 text-[12px] text-[#9a5146]">Some analytics could not be loaded. Values are shown only when returned by the API.</div> : null}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="School tenants" value={metrics.schools?.total?.toLocaleString("en-IN") ?? "—"} helper={(metrics.schools?.active ?? "—") + " active"} icon={Building2} loading={metricsLoading} />
+        <MetricCard label="Active students" value={metrics.users?.activeStudents?.toLocaleString("en-IN") ?? "—"} helper="All school tenants" icon={GraduationCap} accent="#987654" loading={metricsLoading} />
+        <MetricCard label="Active teachers" value={metrics.users?.activeTeachers?.toLocaleString("en-IN") ?? "—"} helper="All school tenants" icon={Users} accent="#6c866e" loading={metricsLoading} />
+        <MetricCard label="School fee collections" value={formatINR(metrics.financials?.totalRevenueCollected)} helper="Paid invoice amounts across tenants; not SaaS subscription revenue" icon={IndianRupee} accent="#9a7650" loading={metricsLoading} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-800 p-6 rounded-3xl shadow-xl flex items-center justify-between group hover:border-amber-500/30 transition-colors">
-          <div>
-            <div className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">School Tenants</div>
-            <div className="text-3xl font-black text-white">{metrics.tenants.total}</div>
-            <div className="text-xs text-emerald-400 font-bold mt-2 flex items-center gap-1">
-              <TrendingUp className="w-3 h-3" /> {metrics.tenants.active} Active Schools
-            </div>
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
-            <BarChart3 className="w-8 h-8" />
-          </div>
-        </div>
-        
-        <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-800 p-6 rounded-3xl shadow-xl flex items-center justify-between group hover:border-purple-500/30 transition-colors">
-          <div>
-            <div className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Platform Students</div>
-            <div className="text-3xl font-black text-white">{Number(metrics.users.totalStudents || 0).toLocaleString()}</div>
-            <div className="text-xs text-purple-400 font-bold mt-2 flex items-center gap-1">
-              <Users className="w-3 h-3" /> Across all branches
-            </div>
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
-            <Users className="w-8 h-8" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-800 p-6 rounded-3xl shadow-xl flex items-center justify-between group hover:border-emerald-500/30 transition-colors">
-          <div>
-            <div className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Platform Health</div>
-            <div className="text-3xl font-black text-emerald-400">{health.overallStatus}</div>
-            <div className="text-xs text-slate-400 font-bold mt-2 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Uptime: {Math.floor((health.uptimeSeconds || 0) / 3600)}h
-            </div>
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-            <Activity className="w-8 h-8" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-800 p-6 rounded-3xl shadow-xl flex items-center justify-between group hover:border-red-500/30 transition-colors">
-          <div>
-            <div className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Open Incidents</div>
-            <div className="text-3xl font-black text-white">{health.metrics.openIncidents}</div>
-            <div className="text-xs text-amber-400 font-bold mt-2 flex items-center gap-1">
-              <ShieldAlert className="w-3 h-3" /> {health.metrics.criticalIncidents} Critical
-            </div>
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <Panel title="Tenant status distribution" description="Active school records compared with other school statuses.">
+          <HorizontalBarList items={tenantStatusItems} emptyMessage="Tenant status metrics have not been returned." />
+          <div className="mt-4 border-t border-[#f0ebe5] pt-3 text-[10px] text-[#94887c]">Tenant status is sourced from the platform school registry.</div>
+        </Panel>
+        <Panel title="Subscription status distribution" description="Current subscription records grouped by their status.">
+          <HorizontalBarList items={subscriptionItems} emptyMessage="No subscription status information returned." accent="#9a7650" />
+          <div className="mt-4 border-t border-[#f0ebe5] pt-3 text-[10px] text-[#94887c]">This chart represents subscription counts, not subscription revenue.</div>
+        </Panel>
       </div>
 
-      {/* Embedded Live Grafana Telemetry Suite */}
-      <GrafanaDashboardSection />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.25fr_1fr]">
+        <Panel title="School population by tenant" description="Largest tenant student populations based on school-level record counts." bodyClassName="p-0">
+          {schoolsLoading ? <div className="p-5 text-xs text-[#928679]">Loading school population…</div>
+            : schoolsError ? <div className="p-6 text-[12px] text-[#9a5146]">Unable to load tenant population data.</div>
+            : largestSchools.length === 0 ? <EmptyState icon={Users} title="No school population data" description="The school registry did not return tenant counts." />
+            : <div className="sa-table-wrap"><table className="sa-table">
+              <thead><tr><th>School</th><th>Students</th><th>Teachers</th><th>Status</th></tr></thead>
+              <tbody>{largestSchools.map((school) => (
+                <tr key={school.id}><td><Link href={"/dashboard/schools/" + school.id} className="font-bold text-[#4b3b2b] no-underline hover:text-[#8a6846]">{school.name}</Link></td>
+                  <td className="font-semibold tabular-nums">{(school._count?.students ?? 0).toLocaleString("en-IN")}</td><td className="tabular-nums">{(school._count?.teachers ?? 0).toLocaleString("en-IN")}</td><td><StatusPill status={school.status || (school.isActive ? "ACTIVE" : "INACTIVE")} /></td></tr>
+              ))}</tbody>
+            </table></div>}
+        </Panel>
+        <Panel title="Financial performance indicators" description="Invoice-level operational metrics returned by the platform endpoint.">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-[#faf8f5] p-4"><div className="text-[10px] text-[#8f8274]">Total invoices</div><div className="mt-2 text-2xl font-bold text-[#3f352c]">{metrics.financials?.totalInvoices?.toLocaleString("en-IN") ?? "—"}</div></div>
+            <div className="rounded-xl bg-[#faf8f5] p-4"><div className="text-[10px] text-[#8f8274]">Paid invoices</div><div className="mt-2 text-2xl font-bold text-[#3f352c]">{metrics.financials?.paidInvoices?.toLocaleString("en-IN") ?? "—"}</div></div>
+          </div>
+          <div className="mt-5">
+            <div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-semibold text-[#786b5e]">Paid invoice rate</span><span className="text-[12px] font-bold text-[#6c5035]">{metrics.financials?.collectionRatePercentage ?? "—"}%</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#f0ebe4]"><div className="h-full rounded-full bg-[#806144] transition-all duration-700" style={{ width: String(Math.min(100, Math.max(0, Number(metrics.financials?.collectionRatePercentage || 0)))) + "%" }} /></div>
+            <p className="mt-2 text-[10px] leading-5 text-[#94887c]">Paid invoice count divided by total invoice count; this is not a percentage of currency collected.</p>
+          </div>
+          <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#eee7de] p-3 text-[10px] leading-5 text-[#84776a]"><FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#8a7054]" />Current backend metrics expose aggregated invoice amounts, not subscription billing revenue or a dated subscription-revenue series.</div>
+        </Panel>
+      </div>
+
+      <Panel title="Recent school registrations" description="Latest applications received by the SaaS registration workflow." bodyClassName="p-0">
+        {(metrics.recentRegistrations || []).length === 0 ? <EmptyState icon={BarChart3} title="No recent registration data" description="Recent school applications will appear here when available." />
+          : <div className="sa-table-wrap"><table className="sa-table">
+            <thead><tr><th>School</th><th>Principal</th><th>Email</th><th>Submitted</th><th>Status</th></tr></thead>
+            <tbody>{(metrics.recentRegistrations || []).map((item) => <tr key={item.id}><td className="font-semibold text-[#4b3b2b]">{item.schoolName}</td><td>{item.principalName}</td><td>{item.email}</td><td>{new Date(item.createdAt).toLocaleDateString("en-IN")}</td><td><StatusPill status={item.status} /></td></tr>)}</tbody>
+          </table></div>}
+      </Panel>
     </div>
   );
 }

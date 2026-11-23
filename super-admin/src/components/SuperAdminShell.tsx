@@ -1,376 +1,159 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Activity, BarChart3, Building2, ClipboardList, Database, LayoutDashboard,
+  LogOut, Menu, Network, Settings2, ShieldCheck, Server, X,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { SuperAdminBreadcrumbs } from "@/components/Breadcrumbs";
 
 export interface SuperAdminNavItem {
-  icon: string;
-  label: string;
-  href: string;
-  gradient: string;
-  matchPrefix?: boolean;
+  icon: string; label: string; href: string; gradient: string; matchPrefix?: boolean;
 }
-
-export interface SuperAdminNavGroup {
-  title: string;
-  items: SuperAdminNavItem[];
-}
+export interface SuperAdminNavGroup { title: string; items: SuperAdminNavItem[]; }
 
 export const SUPER_ADMIN_NAV_GROUPS: SuperAdminNavGroup[] = [
-  {
-    title: "Overview",
-    items: [
-      {
-        icon: "🌌",
-        label: "Command Center",
-        href: "/dashboard",
-        gradient: "from-purple-500 to-fuchsia-500",
-        matchPrefix: false,
-      },
-    ],
-  },
-  {
-    title: "Customer Management",
-    items: [
-      {
-        icon: "🏫",
-        label: "School Network",
-        href: "/dashboard/schools",
-        gradient: "from-blue-500 to-cyan-400",
-        matchPrefix: true,
-      },
-      {
-        icon: "⚡",
-        label: "Registrations & Onboarding",
-        href: "/dashboard/requests",
-        gradient: "from-pink-500 to-rose-400",
-        matchPrefix: true,
-      },
-    ],
-  },
-  {
-    title: "Business",
-    items: [
-      {
-        icon: "📈",
-        label: "Global Analytics",
-        href: "/dashboard/analytics",
-        gradient: "from-amber-400 to-orange-500",
-        matchPrefix: true,
-      },
-    ],
-  },
-  {
-    title: "Security & Governance",
-    items: [
-      {
-        icon: "🛡️",
-        label: "Security Center",
-        href: "/dashboard/security",
-        gradient: "from-red-500 to-rose-600",
-        matchPrefix: true,
-      },
-      {
-        icon: "⚖️",
-        label: "Data Governance",
-        href: "/dashboard/governance",
-        gradient: "from-indigo-500 to-violet-600",
-        matchPrefix: true,
-      },
-    ],
-  },
-  {
-    title: "Platform Operations",
-    items: [
-      {
-        icon: "🖥️",
-        label: "Infrastructure Monitoring",
-        href: "/dashboard/infrastructure",
-        gradient: "from-cyan-500 to-blue-600",
-        matchPrefix: true,
-      },
-      {
-        icon: "🩺",
-        label: "Health & SHFI",
-        href: "/dashboard/shfi",
-        gradient: "from-rose-500 to-pink-500",
-        matchPrefix: true,
-      },
-      {
-        icon: "⚙️",
-        label: "Platform Config",
-        href: "/dashboard/settings",
-        gradient: "from-emerald-400 to-teal-500",
-        matchPrefix: true,
-      },
-    ],
-  },
+  { title: "Workspace", items: [{ icon: "dashboard", label: "Command Center", href: "/dashboard", gradient: "wood", matchPrefix: false }] },
+  { title: "School ecosystem", items: [
+    { icon: "schools", label: "School Network", href: "/dashboard/schools", gradient: "wood", matchPrefix: true },
+    { icon: "requests", label: "Registrations & Onboarding", href: "/dashboard/requests", gradient: "wood", matchPrefix: true },
+  ]},
+  { title: "Intelligence", items: [{ icon: "analytics", label: "Global Analytics", href: "/dashboard/analytics", gradient: "wood", matchPrefix: true }] },
+  { title: "Trust & governance", items: [
+    { icon: "security", label: "Security Center", href: "/dashboard/security", gradient: "wood", matchPrefix: true },
+    { icon: "governance", label: "Data Governance", href: "/dashboard/governance", gradient: "wood", matchPrefix: true },
+  ]},
+  { title: "Platform operations", items: [
+    { icon: "infrastructure", label: "Infrastructure & Grafana", href: "/dashboard/infrastructure", gradient: "wood", matchPrefix: true },
+    { icon: "health", label: "Health & SHFI", href: "/dashboard/shfi", gradient: "wood", matchPrefix: true },
+    { icon: "settings", label: "Platform Configuration", href: "/dashboard/settings", gradient: "wood", matchPrefix: true },
+  ]},
 ];
 
+const NAV_ICONS = {
+  dashboard: LayoutDashboard, schools: Building2, requests: ClipboardList, analytics: BarChart3,
+  security: ShieldCheck, governance: Database, infrastructure: Server, health: Activity, settings: Settings2,
+};
 export function isRouteActive(currentPath: string, item: SuperAdminNavItem): boolean {
-  if (item.matchPrefix) {
-    return currentPath === item.href || currentPath.startsWith(item.href + "/");
-  }
-  return currentPath === item.href;
+  return item.matchPrefix ? currentPath === item.href || currentPath.startsWith(item.href + "/") : currentPath === item.href;
 }
-
+function Brand() {
+  return (
+    <Link href="/dashboard" className="flex items-center gap-3 px-5 py-5 no-underline">
+      <div className="flex h-10 w-10 items-center justify-center rounded-[13px] bg-[#76583b] text-white shadow-[0_6px_16px_rgba(97,69,41,.18)]"><Network className="h-5 w-5 text-white" /></div>
+      <div className="min-w-0">
+        <div className="text-[15px] font-extrabold tracking-[-.03em] text-[#302a24]">SSVM ERP</div>
+        <div className="mt-0.5 text-[9px] font-bold uppercase tracking-[.16em] text-[#9a846c]">Platform console</div>
+      </div>
+    </Link>
+  );
+}
+function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Super Admin navigation" className="sa-scrollbar flex-1 overflow-y-auto px-3 pb-4 pt-2">
+      {SUPER_ADMIN_NAV_GROUPS.map((group) => (
+        <div key={group.title} className="mb-5">
+          <div className="px-3 pb-2 text-[9px] font-extrabold uppercase tracking-[.16em] text-[#a09283]">{group.title}</div>
+          <div className="space-y-1">
+            {group.items.map((item) => {
+              const active = isRouteActive(pathname, item);
+              const Icon = NAV_ICONS[item.icon as keyof typeof NAV_ICONS] || LayoutDashboard;
+              return (
+                <Link key={item.href} href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+                  className={"group relative flex items-center gap-3 rounded-xl px-3 py-[10px] text-[12px] font-semibold no-underline transition-all " +
+                    (active ? "bg-[#f2ebe2] text-[#674b31]" : "text-[#786e63] hover:bg-[#f8f5f1] hover:text-[#47382a]")}>
+                  {active ? <motion.span layoutId="sa-nav-indicator" className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full bg-[#76583b]" /> : null}
+                  <span className={"flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition-colors " +
+                    (active ? "bg-white text-[#76583b] shadow-sm" : "bg-[#f7f4ef] text-[#948576] group-hover:text-[#76583b]")}>
+                    <Icon className="h-[16px] w-[16px]" strokeWidth={1.9} />
+                  </span>
+                  <span className="min-w-0 flex-1 leading-4">{item.label}</span>
+                  {active ? <span className="h-1.5 w-1.5 rounded-full bg-[#8a6949]" /> : null}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
 export function SuperAdminShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const currentItem = SUPER_ADMIN_NAV_GROUPS.flatMap((group) => group.items).find((item) => isRouteActive(pathname, item));
+  const pageTitle = currentItem?.label || "Platform console";
 
-  // Close drawer on ESC key
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSidebarOpen(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileOpen(false); };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
   }, []);
-
-  // Close drawer on path change
-  useEffect(() => {
-    setSidebarOpen(false);
-  }, [pathname]);
+  useEffect(() => setMobileOpen(false), [pathname]);
 
   return (
-    <div className="min-h-screen flex bg-[var(--color-bg-dark)] text-[var(--color-text-primary)] selection:bg-[var(--color-primary)]">
-      {/* Abstract Ambient Glow */}
-      <div className="fixed top-[-20%] left-[-10%] w-[600px] h-[600px] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none z-0" />
-      <div className="fixed bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-pink-600/10 rounded-full blur-[120px] pointer-events-none z-0" />
-
-      {/* Desktop Sidebar — Glassmorphism Premium */}
-      <aside className="hidden lg:flex w-[280px] flex-col fixed top-0 bottom-0 left-0 z-50 bg-[var(--color-bg-sidebar)]/80 backdrop-blur-2xl border-r border-[var(--color-border-dark)] shadow-[4px_0_24px_rgba(0,0,0,0.5)]">
-        {/* Brand Header */}
-        <div className="px-6 py-6 flex items-center gap-4 border-b border-[var(--color-border-dark)]/50 relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-r from-purple-500/10 to-transparent pointer-events-none" />
-          <motion.div
-            whileHover={{ rotate: 180 }}
-            transition={{ duration: 0.5 }}
-            className="w-11 h-11 rounded-xl flex items-center justify-center text-[22px] shadow-[0_0_20px_rgba(168,85,247,0.4)] relative z-10"
-            style={{ background: "linear-gradient(135deg, var(--color-primary), var(--color-accent))" }}
-          >
-            🔮
-          </motion.div>
-          <div className="flex flex-col relative z-10">
-            <span className="text-[15px] font-black text-white tracking-widest uppercase font-[var(--font-heading)] drop-shadow-md">
-              Greyscales
-            </span>
-            <span className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-[0.1em]">
-              Super Admin
-            </span>
+    <div className="sa-shell min-h-screen">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[258px] flex-col border-r border-[#e9e1d7] bg-white lg:flex">
+        <Brand />
+        <div className="mx-5 mb-3 h-px bg-[#f0ebe5]" />
+        <Navigation />
+        <div className="border-t border-[#eee8e0] p-3">
+          <div className="flex items-center gap-3 rounded-xl bg-[#faf8f5] p-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eadfd1] text-[12px] font-extrabold text-[#63492f]">{(user?.name || "Super Admin").charAt(0).toUpperCase()}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11px] font-bold text-[#44382c]">{user?.name || "Super Admin"}</div>
+              <div className="mt-0.5 truncate text-[9px] text-[#95887a]">{user?.email || "Platform account"}</div>
+            </div>
+            <button onClick={logout} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-[#887a6a] transition hover:bg-white hover:text-[#76583b]"><LogOut className="h-4 w-4" /></button>
           </div>
-        </div>
-
-        {/* Grouped Navigation Items */}
-        <nav aria-label="Super Admin Navigation" className="flex-1 overflow-y-auto py-5 px-4 space-y-5">
-          {SUPER_ADMIN_NAV_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-1">
-              <div className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500 font-mono">
-                {group.title}
-              </div>
-              {group.items.map((item) => {
-                const isActive = isRouteActive(pathname, item);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`relative flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-[13px] font-bold no-underline transition-all duration-200 group overflow-hidden ${
-                      isActive
-                        ? "text-white shadow-[0_4px_16px_rgba(168,85,247,0.15)]"
-                        : "text-[var(--color-text-secondary)] hover:text-white"
-                    }`}
-                    style={
-                      isActive
-                        ? {
-                            background: "var(--color-bg-card-hover)",
-                            border: "1px solid var(--color-border-dark)",
-                          }
-                        : { border: "1px solid transparent" }
-                    }
-                  >
-                    {/* Active Indicator Glow */}
-                    {isActive && (
-                      <motion.div
-                        layoutId="superAdminActiveNav"
-                        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-[var(--color-primary)] to-[var(--color-accent)] shadow-[0_0_10px_var(--color-primary)]"
-                      />
-                    )}
-
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-[16px] transition-transform duration-200 group-hover:scale-105 shadow-inner ${
-                        isActive
-                          ? `bg-gradient-to-br ${item.gradient} text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]`
-                          : "bg-[var(--color-bg-dark)] border border-[var(--color-border-dark)]"
-                      }`}
-                    >
-                      {item.icon}
-                    </div>
-                    <span className="font-[var(--font-heading)] tracking-wide">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {/* User Card */}
-        <div className="p-4 border-t border-[var(--color-border-dark)]/50 bg-gradient-to-b from-transparent to-black/40">
-          <div className="flex items-center gap-3 bg-[var(--color-bg-card)] p-2.5 rounded-xl border border-[var(--color-border-dark)] shadow-lg">
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center text-[15px] text-white font-bold bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)] shadow-[0_0_10px_rgba(168,85,247,0.5)]">
-              {user?.name?.charAt(0) || "S"}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[13px] font-bold text-white truncate font-[var(--font-heading)]">
-                {user?.name || "Super Admin"}
-              </div>
-              <div className="text-[10px] text-[var(--color-text-muted)] truncate font-mono">
-                {user?.email}
-              </div>
-            </div>
-            <motion.button
-              whileHover={{ scale: 1.1, rotate: 10 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={logout}
-              title="Sign Out"
-              aria-label="Sign Out"
-              className="text-[18px] text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors bg-transparent border-none cursor-pointer p-1.5"
-            >
-              ⏻
-            </motion.button>
-          </div>
+          <div className="px-2 pt-2 text-[9px] text-[#aaa094]">SSVM ERP · Platform access</div>
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="lg:hidden fixed top-0 left-0 right-0 z-50 h-[70px] flex items-center justify-between px-6 bg-[var(--color-bg-sidebar)]/90 backdrop-blur-xl border-b border-[var(--color-border-dark)]">
-        <button
-          onClick={() => setSidebarOpen(true)}
-          className="p-2 bg-transparent border-none cursor-pointer"
-          aria-label="Open Navigation Menu"
-        >
-          <div className="flex flex-col gap-1.5">
-            <span className="w-6 h-[2px] bg-[var(--color-primary)] rounded block shadow-[0_0_5px_var(--color-primary)]" />
-            <span className="w-6 h-[2px] bg-[var(--color-accent)] rounded block shadow-[0_0_5px_var(--color-accent)]" />
-            <span className="w-4 h-[2px] bg-white rounded block" />
+      <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between border-b border-[#e9e1d7] bg-white/95 px-4 backdrop-blur lg:ml-[258px] lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <button onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="rounded-lg p-2 text-[#68513a] hover:bg-[#f5efe7] lg:hidden"><Menu className="h-5 w-5" /></button>
+          <div className="min-w-0">
+            <div className="hidden text-[9px] font-bold uppercase tracking-[.15em] text-[#a09283] sm:block">SSVM ERP / Platform</div>
+            <div className="truncate text-[13px] font-bold text-[#3c332b]">{pageTitle}</div>
           </div>
-        </button>
-        <div className="flex items-center gap-2">
-          <span className="text-[20px]">🔮</span>
-          <span className="text-[15px] font-bold text-white font-[var(--font-heading)] uppercase tracking-widest">
-            Greyscales
-          </span>
         </div>
-        <button
-          onClick={logout}
-          aria-label="Sign Out"
-          className="text-[20px] bg-transparent border-none cursor-pointer text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
-        >
-          ⏻
-        </button>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="hidden rounded-full border border-[#e9e1d7] bg-[#faf8f5] px-3 py-1.5 text-[10px] font-semibold text-[#75695d] sm:inline-flex">Platform administrator</span>
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#76583b] text-[11px] font-bold text-white">{(user?.name || "S").charAt(0).toUpperCase()}</div>
+        </div>
       </header>
 
-      {/* Mobile Drawer */}
+      <main className="min-h-[calc(100vh-64px)] px-4 pb-10 pt-5 lg:ml-[258px] lg:px-8 lg:pt-7">
+        <div className="mx-auto max-w-[1560px]">
+          <SuperAdminBreadcrumbs />
+          <div key={pathname} className="sa-page-enter">{children}</div>
+        </div>
+      </main>
+
       <AnimatePresence>
-        {sidebarOpen && (
+        {mobileOpen ? (
           <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[60]"
-            />
-
-            {/* Slide-out Drawer */}
-            <motion.aside
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="lg:hidden fixed top-0 left-0 bottom-0 w-[280px] bg-[var(--color-bg-sidebar)] z-[70] flex flex-col border-r border-[var(--color-border-dark)] shadow-2xl"
-            >
-              <div className="px-6 py-6 border-b border-[var(--color-border-dark)] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg flex items-center justify-center text-[18px] bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)] shadow-md">
-                    🔮
-                  </div>
-                  <span className="text-[14px] font-bold text-white font-[var(--font-heading)] uppercase tracking-wider">
-                    Super Admin
-                  </span>
-                </div>
-                <button
-                  onClick={() => setSidebarOpen(false)}
-                  className="text-[20px] bg-transparent border-none cursor-pointer text-slate-400 hover:text-white"
-                  aria-label="Close menu"
-                >
-                  ✕
-                </button>
+            <motion.button aria-label="Close navigation backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[60] bg-[#2b2118]/35 backdrop-blur-[2px] lg:hidden" />
+            <motion.aside initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ type: "spring", damping: 28, stiffness: 260 }}
+              className="fixed inset-y-0 left-0 z-[70] flex w-[280px] flex-col border-r border-[#e9e1d7] bg-white shadow-2xl lg:hidden">
+              <div className="flex items-center justify-between">
+                <Brand />
+                <button onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="mr-4 rounded-lg p-2 text-[#75695d] hover:bg-[#f5efe7]"><X className="h-4 w-4" /></button>
               </div>
-
-              <nav aria-label="Mobile Navigation" className="flex-1 overflow-y-auto py-5 px-4 space-y-4">
-                {SUPER_ADMIN_NAV_GROUPS.map((group) => (
-                  <div key={group.title} className="space-y-1">
-                    <div className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500 font-mono">
-                      {group.title}
-                    </div>
-                    {group.items.map((item) => {
-                      const isActive = isRouteActive(pathname, item);
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => setSidebarOpen(false)}
-                          className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-[13px] font-bold no-underline transition-all ${
-                            isActive
-                              ? "bg-[var(--color-bg-card-hover)] text-white border border-[var(--color-border-dark)]"
-                              : "text-[var(--color-text-secondary)] hover:text-white"
-                          }`}
-                        >
-                          <div
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-[16px] ${
-                              isActive
-                                ? `bg-gradient-to-br ${item.gradient} text-white`
-                                : "bg-[var(--color-bg-dark)] border border-[var(--color-border-dark)]"
-                            }`}
-                          >
-                            {item.icon}
-                          </div>
-                          <span className="font-[var(--font-heading)]">{item.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                ))}
-              </nav>
-
-              {/* Mobile User Card */}
-              <div className="p-4 border-t border-[var(--color-border-dark)] bg-black/30">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="truncate max-w-[180px]">{user?.email}</span>
-                  <button
-                    onClick={logout}
-                    className="text-xs font-bold text-[var(--color-accent)] bg-transparent border-none cursor-pointer hover:underline"
-                  >
-                    Logout
-                  </button>
-                </div>
-              </div>
+              <Navigation onNavigate={() => setMobileOpen(false)} />
+              <div className="border-t border-[#eee8e0] p-4 text-[10px] text-[#8e8275]">{user?.email || "Platform account"}</div>
             </motion.aside>
           </>
-        )}
+        ) : null}
       </AnimatePresence>
-
-      {/* Main Content Area */}
-      <main className="flex-1 lg:ml-[280px] pt-[80px] lg:pt-8 pb-12 min-h-screen relative z-10 px-6 lg:px-12">
-        <SuperAdminBreadcrumbs />
-        {children}
-      </main>
     </div>
   );
 }

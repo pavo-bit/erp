@@ -226,6 +226,20 @@ All analytics API calls MUST derive school identity from the authenticated serve
 
 Grafana and platform-wide infrastructure dashboards are reserved for the Super Admin/platform operations experience. The school ERP Admin may have a separately authorised school-health/incident view where intended, but that view is not Grafana and must not expose platform-wide telemetry.
 
+### 5.7 Super Admin visual and interaction standard
+
+The Super Admin is the platform-governance console and MUST use a restrained, professional light visual system: warm white surfaces, walnut/wood-brown primary accents, soft neutral borders, readable dark text and limited semantic colours for success, warning and danger. The visual language must remain distinct from the school ERP portals while staying within the SSVM ERP product identity.
+
+The shared Super Admin shell MUST provide a persistent, grouped navigation sidebar on desktop, an accessible mobile navigation drawer, a compact top bar, breadcrumbs, consistent page headers, responsive content widths and a clear signed-in platform-operator identity.
+
+Platform dashboards MUST prioritise real API-backed statistics, searchable tables, status distributions and monitoring visualisations. Loading, empty, error and unknown states MUST be distinct. A failed or missing health response MUST NOT be rendered as healthy, and missing numeric data MUST NOT be rendered as a genuine zero.
+
+Animations MUST be brief and functional (page entrance, menu movement, chart/bar reveal, small hover feedback). The interface MUST respect `prefers-reduced-motion`, preserve keyboard focus visibility and remain usable without animation.
+
+Grafana, Prometheus and cross-school infrastructure telemetry belong exclusively to the Super Admin platform-operations experience. They MUST NOT appear in ERP Admin or other school roles. School business analytics remain in the ERP Admin and must use school-scoped business data.
+
+A UI control MUST NOT imply a backend capability that is absent. Unavailable configuration must be clearly labelled unavailable/read-only; destructive actions must not be simulated; preview operations must be distinguished from execution; and labels must describe the actual metric represented.
+
 ## 6. User, role and authority model
 
 The product distinguishes platform-level authority from school-level authority. A person’s role is not a substitute for a tenant scope; the system must know both who the person is and which school or platform resource they are authorised to act upon.

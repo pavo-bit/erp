@@ -1,196 +1,56 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import {
-  ShieldAlert,
-  Activity,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Search,
-  Filter,
-  ArrowUpRight,
-  RefreshCw,
-  Server,
-  Database,
-  Cpu,
-  Layers,
-} from "lucide-react";
-import { useShfiOverview, useShfiIncidents } from "@/lib/api";
+import { useMemo,useState } from "react";
+import { Activity,AlertTriangle,CheckCircle2,Clock3,Database,Layers,RefreshCw,Search,Server,ShieldAlert,Wifi } from "lucide-react";
+import { useShfiOverview,useShfiIncidents } from "@/lib/api";
+import { EmptyState,MetricCard,PageIntro,Panel,StatusPill } from "@/components/PlatformUI";
 
-export default function ShfiDashboardPage() {
-  const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
-  const [searchTerm, setSearchTerm] = useState("");
-  const { data: overviewData, isLoading: overviewLoading, mutate: mutateOverview } = useShfiOverview();
-  const { data: incidentsData, isLoading: incidentsLoading, mutate: mutateIncidents } = useShfiIncidents();
+interface Dependency{name?:string;status?:string;latencyMs?:number;lastChecked?:string;details?:Record<string,unknown>;}
+interface HealthOverview{overallStatus?:string;timestamp?:string;version?:string;environment?:string;uptimeSeconds?:number;dependencies?:Record<string,Dependency>;metrics?:{openIncidents?:number;criticalIncidents?:number;eventsInLastHour?:number;memoryUsageMB?:number;cpuLoadAverage?:number[]};}
+interface Incident{id:string;title:string;status:string;severity:string;category?:string;confidence?:number|string;initialSymptom?:string;summary?:string;rootCause?:string;affectedService?:string;affectedModule?:string;eventCount?:number;createdAt?:string;}
+function formatUptime(seconds?:number):string{if(typeof seconds!=="number"||!Number.isFinite(seconds))return "—";const days=Math.floor(seconds/86400);const hours=Math.floor((seconds%86400)/3600);const minutes=Math.floor((seconds%3600)/60);return days>0?days+"d "+hours+"h":hours+"h "+minutes+"m";}
 
-  const overview = overviewData || {
-    overallStatus: "HEALTHY",
-    uptimeSeconds: 0,
-    dependencies: {
-      database: { name: "PostgreSQL Database", status: "HEALTHY", latencyMs: 2 },
-      redis: { name: "Redis Store", status: "HEALTHY", latencyMs: 1 },
-      queues: { name: "BullMQ Queues", status: "HEALTHY", latencyMs: 1 },
-      storage: { name: "File Storage", status: "HEALTHY", latencyMs: 3 },
-    },
-    metrics: { openIncidents: 0, criticalIncidents: 0, eventsInLastHour: 0, memoryUsageMB: 0 },
-  };
+export default function ShfiDashboardPage(){
+  const [selectedStatus,setSelectedStatus]=useState("ALL");
+  const [searchTerm,setSearchTerm]=useState("");
+  const {data:overviewData,error:overviewError,isLoading:overviewLoading,mutate:refreshOverview}=useShfiOverview();
+  const {data:incidentsData,error:incidentsError,isLoading:incidentsLoading,mutate:refreshIncidents}=useShfiIncidents();
+  const overview=overviewData as HealthOverview|undefined;
+  const incidents:Incident[]=Array.isArray(incidentsData)?incidentsData:[];
+  const filteredIncidents=useMemo(()=>incidents.filter(incident=>{
+    const matchesStatus=selectedStatus==="ALL"||incident.status===selectedStatus;
+    const query=searchTerm.trim().toLowerCase();
+    const matchesSearch=!query||incident.title.toLowerCase().includes(query)||(incident.affectedService||"").toLowerCase().includes(query)||(incident.affectedModule||"").toLowerCase().includes(query);
+    return matchesStatus&&matchesSearch;
+  }),[incidents,selectedStatus,searchTerm]);
+  const dependencies=Object.entries(overview?.dependencies||{});
+  const refreshAll=()=>{void refreshOverview();void refreshIncidents();};
 
-  const incidents = Array.isArray(incidentsData)
-    ? incidentsData.filter((inc: any) => {
-        const matchesStatus = selectedStatus === "ALL" || inc.status === selectedStatus;
-        const matchesSearch =
-          !searchTerm ||
-          inc.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          inc.affectedService?.toLowerCase().includes(searchTerm.toLowerCase());
-        return matchesStatus && matchesSearch;
-      })
-    : [];
-
-  return (
-    <div className="max-w-[1600px] mx-auto animate-in fade-in duration-500 space-y-8 pt-2">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold uppercase tracking-widest mb-4">
-            <ShieldAlert className="w-4 h-4" /> Platform Reliability
-          </div>
-          <h1 className="text-3xl lg:text-4xl font-black text-white tracking-tight">
-            System Health & Incident Management Centre (SHFI)
-          </h1>
-          <p className="text-slate-400 mt-2 font-medium max-w-2xl text-sm">
-            Autonomous failure detection, deterministic classification, dependency probes, and cross-module incident resolution.
-          </p>
-        </div>
-
-        <button
-          onClick={() => {
-            mutateOverview();
-            mutateIncidents();
-          }}
-          className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2 border border-slate-700 transition-colors"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh Telemetry
-        </button>
+  return(
+    <div className="space-y-6">
+      <PageIntro eyebrow="Platform operations" title="System Health & Incident Management" description="Deep dependency probes, diagnostic events and incident records returned by SHFI."
+        action={<button type="button" onClick={refreshAll} className="sa-secondary-button"><RefreshCw className={"h-3.5 w-3.5 "+(overviewLoading||incidentsLoading?"animate-spin":"")}/> Refresh telemetry</button>}/>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Overall platform state" value={overviewLoading?"Checking…":overviewError||!overview?"UNKNOWN":overview.overallStatus||"UNKNOWN"} helper={overview?.timestamp?"Checked "+new Date(overview.timestamp).toLocaleTimeString("en-IN"):"No verified probe timestamp"} icon={Activity} loading={overviewLoading}/>
+        <MetricCard label="Open incidents" value={overviewLoading||overviewError?"—":overview?.metrics?.openIncidents??"—"} helper="Not closed or resolved" icon={ShieldAlert} accent="#9c7653" loading={overviewLoading}/>
+        <MetricCard label="Critical incidents" value={overviewLoading||overviewError?"—":overview?.metrics?.criticalIncidents??"—"} helper="Not closed or resolved" icon={AlertTriangle} accent="#a75b4d" loading={overviewLoading}/>
+        <MetricCard label="Process uptime" value={overviewLoading||overviewError?"—":formatUptime(overview?.uptimeSeconds)} helper={overview?"Environment: "+(overview.environment||"unknown"):"Unavailable"} icon={Clock3} accent="#64816e" loading={overviewLoading}/>
       </div>
-
-      {/* Dependency Health Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {Object.entries(overview.dependencies || {}).map(([key, dep]: [string, any]) => (
-          <div
-            key={key}
-            className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 backdrop-blur-xl flex items-center justify-between shadow-lg"
-          >
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">{dep.name}</div>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full ${
-                    dep.status === "HEALTHY"
-                      ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
-                      : dep.status === "DEGRADED"
-                      ? "bg-amber-400 shadow-[0_0_8px_#fbbf24]"
-                      : "bg-red-400 shadow-[0_0_8px_#f87171]"
-                  }`}
-                />
-                <span className="text-lg font-bold text-white">{dep.status}</span>
-              </div>
-              <div className="text-xs text-slate-400 mt-1">Latency: {dep.latencyMs}ms</div>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-slate-800/80 flex items-center justify-center text-slate-400">
-              {key === "database" ? <Database className="w-6 h-6" /> : key === "redis" ? <Cpu className="w-6 h-6" /> : key === "queues" ? <Layers className="w-6 h-6" /> : <Server className="w-6 h-6" />}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Incident Filtering & Search */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4">
-        <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
-          {["ALL", "DETECTED", "INVESTIGATING", "RESOLVED", "CLOSED"].map((status) => (
-            <button
-              key={status}
-              onClick={() => setSelectedStatus(status)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                selectedStatus === status
-                  ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
-                  : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-              }`}
-            >
-              {status}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search incidents..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500/50"
-          />
-        </div>
-      </div>
-
-      {/* Incidents List */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden backdrop-blur-xl shadow-xl">
-        {incidentsLoading ? (
-          <div className="p-12 text-center text-slate-500 text-sm">Loading incident registry...</div>
-        ) : incidents.length === 0 ? (
-          <div className="p-12 text-center text-slate-500">
-            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-white">All Systems Operational</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Zero active platform or tenant incidents reported. Subsystems operating within SLA bounds.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-800">
-            {incidents.map((inc: any) => (
-              <div key={inc.id} className="p-6 hover:bg-slate-800/30 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        inc.severity === "CRITICAL"
-                          ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                          : inc.severity === "HIGH"
-                          ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                          : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
-                      }`}
-                    >
-                      {inc.severity}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400 uppercase">{inc.category}</span>
-                    <span className="text-xs text-slate-500">• Confidence: {inc.confidence}</span>
-                  </div>
-                  <h3 className="font-bold text-base text-white">{inc.title}</h3>
-                  <p className="text-xs text-slate-400">{inc.initialSymptom || inc.summary}</p>
-                  {inc.rootCause && (
-                    <div className="text-xs text-amber-300/80 font-mono mt-1">
-                      Root Cause: {inc.rootCause}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">
-                      {inc.status}
-                    </span>
-                    <div className="text-[10px] text-slate-500 mt-1">
-                      {inc.eventCount || 1} Events Correlated
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {overviewError?<div className="rounded-xl border border-[#ead4cd] bg-[#fff7f5] px-4 py-3 text-[12px] text-[#9a5146]">The SHFI health overview could not be loaded. Dependency health is unknown until a successful probe response is received.</div>:null}
+      <Panel title="Dependency health" description="Live probes from PostgreSQL, Redis, BullMQ and file storage.">
+        {overviewLoading?<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[1,2,3,4].map(n=><div key={n} className="h-24 animate-pulse rounded-xl bg-[#f2eee8]"/>)}</div>
+          :overviewError||dependencies.length===0?<EmptyState icon={Server} title="Dependency state unavailable" description="No verified dependency readings are available. Do not infer service health from an empty response."/>
+          :<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{dependencies.map(([key,dependency])=>{const Icon=key==="database"?Database:key==="redis"?Wifi:key==="queues"?Layers:Server;return <div key={key} className="rounded-xl border border-[#eee7de] bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f5efe7] text-[#806144]"><Icon className="h-4 w-4"/></div><StatusPill status={dependency.status}/></div><div className="mt-3 text-[11px] font-bold text-[#473b30]">{dependency.name||key}</div><div className="mt-1 text-[10px] text-[#928679]">{typeof dependency.latencyMs==="number"?"Latency "+dependency.latencyMs+" ms":"Latency not reported"}</div>{dependency.lastChecked?<div className="mt-1 text-[9px] text-[#a19588]">Checked {new Date(dependency.lastChecked).toLocaleTimeString("en-IN")}</div>:null}</div>;})}</div>}
+      </Panel>
+      <Panel title="Incident registry" description="Search and filter incident records returned by the SHFI incident API." action={<StatusPill status={incidentsError?"UNKNOWN":incidentsLoading?"LOADING":"RETRIEVED"}/>}>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex flex-wrap gap-1.5">{["ALL","DETECTED","INVESTIGATING","RESOLVED","CLOSED"].map(status=><button key={status} type="button" onClick={()=>setSelectedStatus(status)} className={"rounded-lg px-3 py-2 text-[10px] font-bold transition "+(selectedStatus===status?"bg-[#76583b] text-white":"bg-[#f7f3ed] text-[#786c60] hover:bg-[#efe6db]")}>{status.replace(/_/g," ")}</button>)}</div><div className="relative sm:w-64"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a09283]"/><input className="sa-input pl-10" value={searchTerm} onChange={event=>setSearchTerm(event.target.value)} placeholder="Search incidents"/></div></div>
+        {incidentsLoading?<div className="p-8 text-center text-[11px] text-[#928679]">Loading incident registry…</div>
+          :incidentsError?<div className="rounded-xl border border-[#ead4cd] bg-[#fff7f5] p-4 text-[12px] text-[#9a5146]">The incident registry could not be loaded.</div>
+          :filteredIncidents.length===0?<EmptyState icon={CheckCircle2} title="No incidents in this result set" description="The incident API returned no records matching the current filters. This does not replace the separate dependency health probe."/>
+          :<div className="sa-table-wrap"><table className="sa-table"><thead><tr><th>Incident</th><th>Severity</th><th>Service / module</th><th>Status</th><th>Events</th><th>Created</th></tr></thead><tbody>
+            {filteredIncidents.map(incident=><tr key={incident.id}><td><div className="font-semibold text-[#45392e]">{incident.title}</div><div className="mt-0.5 max-w-[420px] truncate text-[10px] text-[#978b7e]">{incident.initialSymptom||incident.summary||"No symptom summary"}</div></td><td><StatusPill status={incident.severity}/></td><td>{incident.affectedService||incident.affectedModule||incident.category||"—"}</td><td><StatusPill status={incident.status}/></td><td className="tabular-nums">{incident.eventCount??"—"}</td><td className="whitespace-nowrap">{incident.createdAt?new Date(incident.createdAt).toLocaleString("en-IN"):"—"}</td></tr>)}
+          </tbody></table></div>}
+      </Panel>
     </div>
   );
 }
-

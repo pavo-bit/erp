@@ -1,4 +1,3 @@
-+
   "use client";
 
 import useSWR, { mutate as globalMutate } from "swr";
@@ -88,6 +87,8 @@ export function usePlatformSchoolsHealthUsage() { return useSWR("/api/v1/platfor
 export function useSchoolModules(schoolId?: string) { return useSWR(schoolId ? `/api/v1/schools/${schoolId}/modules` : null, fetcher); }
 export function useActiveSupportSession(schoolId?: string) { return useSWR(schoolId ? `/api/v1/platform/support-sessions/school/${schoolId}` : null, fetcher); }
 export function useSecurityAuditLogs() { return useSWR("/api/v1/saas/security/audit-logs", fetcher); }
+export function useSaasRegistrationRequests() { return useSWR("/api/v1/saas/requests", fetcher); }
+
 
 // Canonical platform totals come from the real SaaS metrics contract.
 // Keep the dashboard's legacy view model as a thin adapter; do not call removed /stats/detailed.
@@ -104,7 +105,7 @@ export function useSuperAdminStats() {
     };
   });
 }
-export function useDataRetentionPolicies() { return useSWR("/api/v1/admin/governance-workflows/retention-policies", fetcher); }
+export function useDataRetentionPolicies(schoolId?: string) { return useSWR(schoolId ? "/api/v1/admin/governance-workflows/retention-policies?schoolId=" + encodeURIComponent(schoolId) : null, fetcher); }
 export function useSaasMetrics() { return useSWR("/api/v1/saas/metrics", fetcher); }
 export function useShfiOverview() { return useSWR("/api/v1/shfi/health/overview", fetcher); }
 export function useShfiIncidents() { return useSWR("/api/v1/shfi/incidents", fetcher); }

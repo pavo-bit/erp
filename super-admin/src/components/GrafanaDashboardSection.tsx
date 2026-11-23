@@ -1,433 +1,149 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ExternalLink,
-  Maximize2,
-  Minimize2,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  ShieldAlert,
-} from "lucide-react";
+import { Activity, ExternalLink, Maximize2, Minimize2, RefreshCw, ShieldAlert } from "lucide-react";
 
-export interface ViewOption {
-  id: string;
-  label: string;
-  icon: string;
-  panelId?: number;
-  description: string;
-}
-
+export interface ViewOption { id: string; label: string; icon: string; panelId?: number; description: string; }
 const DEFAULT_VIEW_OPTIONS: ViewOption[] = [
-  {
-    id: "overview",
-    label: "Executive Grid",
-    icon: "🔮",
-    description: "Complete command dashboard with KPI metrics, telemetrics & finance",
-  },
-  {
-    id: "traffic",
-    label: "Live Traffic",
-    icon: "⚡",
-    panelId: 7,
-    description: "Real-time HTTP request throughput streamed by API route",
-  },
-  {
-    id: "latency",
-    label: "API Latencies",
-    icon: "⏱️",
-    panelId: 8,
-    description: "P50, P95 & P99 latency percentiles across system endpoints",
-  },
-  {
-    id: "finance",
-    label: "Fee Operations",
-    icon: "💳",
-    panelId: 9,
-    description: "Student invoices & collection breakdown by clearance status",
-  },
-  {
-    id: "users",
-    label: "Role Directory",
-    icon: "👥",
-    panelId: 10,
-    description: "Distribution of Super Admin, ERP Admin, Faculty & Students",
-  },
-  {
-    id: "memory",
-    label: "Node.js Heap",
-    icon: "🧠",
-    panelId: 11,
-    description: "Process RSS, V8 Heap Used & Total allocation curves",
-  },
+  { id: "overview", label: "Executive overview", icon: "◫", description: "Platform-wide infrastructure and service telemetry" },
+  { id: "traffic", label: "Live traffic", icon: "↗", panelId: 7, description: "HTTP request throughput by API route" },
+  { id: "latency", label: "API latency", icon: "◷", panelId: 8, description: "P50, P95 and P99 request latency" },
+  { id: "finance", label: "Fee operations", icon: "₹", panelId: 9, description: "School invoice and collection telemetry" },
+  { id: "users", label: "Role distribution", icon: "◎", panelId: 10, description: "Platform user distribution by role" },
+  { id: "memory", label: "Node.js runtime", icon: "⌁", panelId: 11, description: "Process memory and V8 heap utilisation" },
 ];
-
 const REFRESH_OPTIONS = [
-  { label: "5s (Real-Time)", value: "5s" },
-  { label: "10s", value: "10s" },
-  { label: "30s", value: "30s" },
-  { label: "1m", value: "1m" },
-  { label: "Manual", value: "" },
+  { label: "5 seconds", value: "5s" }, { label: "10 seconds", value: "10s" },
+  { label: "30 seconds", value: "30s" }, { label: "1 minute", value: "1m" }, { label: "Manual", value: "" },
 ];
-
 const TIME_RANGES = [
-  { label: "Last 15m", from: "now-15m" },
-  { label: "Last 1h", from: "now-1h" },
-  { label: "Last 6h", from: "now-6h" },
-  { label: "Last 24h", from: "now-24h" },
+  { label: "15m", from: "now-15m" }, { label: "1h", from: "now-1h" },
+  { label: "6h", from: "now-6h" }, { label: "24h", from: "now-24h" },
 ];
-
 interface GrafanaDashboardSectionProps {
-  dashboardUid?: string;
-  dashboardSlug?: string;
-  title?: string;
-  description?: string;
-  viewOptions?: ViewOption[];
-  hideViewOptions?: boolean;
+  dashboardUid?: string; dashboardSlug?: string; title?: string; description?: string;
+  viewOptions?: ViewOption[]; hideViewOptions?: boolean;
 }
 
 export default function GrafanaDashboardSection({
   dashboardUid = "erp-overview",
   dashboardSlug = "erp-executive-overview",
-  title = "Platform Telemetry & Metrics",
-  description = "Centralized real-time telemetry streaming through hardened platform reverse proxy gateway",
+  title = "Platform observability",
+  description = "Live infrastructure and application telemetry through the protected platform gateway.",
   viewOptions = DEFAULT_VIEW_OPTIONS,
   hideViewOptions = false,
 }: GrafanaDashboardSectionProps) {
-  const [activeView, setActiveView] = useState<string>(viewOptions[0]?.id || "overview");
-  const [refreshInterval, setRefreshInterval] = useState<string>("5s");
-  const [timeRange, setTimeRange] = useState<string>("now-1h");
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [activeView, setActiveView] = useState(viewOptions[0]?.id || "overview");
+  const [refreshInterval, setRefreshInterval] = useState("30s");
+  const [timeRange, setTimeRange] = useState("now-1h");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [grafanaOnline, setGrafanaOnline] = useState<boolean | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState<number>(0);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const grafanaBaseUrl = (process.env.NEXT_PUBLIC_GRAFANA_PROXY_URL || process.env.NEXT_PUBLIC_GRAFANA_URL || "/api/v1/platform/grafana").replace(/\/$/, "");
 
-  // Embedding base URL from docs/MONITORING/GRAFANA_ACCESS.md configured by env var
-  const grafanaBaseUrl =
-    process.env.NEXT_PUBLIC_GRAFANA_PROXY_URL ||
-    process.env.NEXT_PUBLIC_GRAFANA_URL ||
-    "/api/v1/platform/grafana";
-
-  // Check Grafana health through reverse proxy / platform gateway
-  const checkGrafanaHealth = async () => {
+  const checkGrafanaHealth = useCallback(async () => {
     try {
-      setHealthError(null);
-      const res = await fetch(`${grafanaBaseUrl}/dashboard`, {
-        method: "GET",
-        credentials: "include",
-      });
-      if (res.ok) {
-        setGrafanaOnline(true);
-      } else if (res.status === 401 || res.status === 403) {
+      const response = await fetch(grafanaBaseUrl + "/dashboard", { method: "GET", credentials: "include" });
+      if (response.ok) { setGrafanaOnline(true); setHealthError(null); }
+      else {
         setGrafanaOnline(false);
-        setHealthError("Platform session unauthorized to access Grafana telemetry gateway.");
-      } else {
-        setGrafanaOnline(false);
-        setHealthError(`Grafana service responded with status ${res.status}.`);
+        setHealthError(response.status === 401 || response.status === 403
+          ? "Your platform session is not authorised for the Grafana gateway."
+          : "Grafana gateway returned HTTP " + response.status + ".");
       }
-    } catch (err: unknown) {
+    } catch (error: unknown) {
       setGrafanaOnline(false);
-      setHealthError(err instanceof Error ? err.message : "Grafana service unreachable.");
+      setHealthError(error instanceof Error ? error.message : "Grafana gateway is unreachable.");
     }
-  };
-
-  useEffect(() => {
-    let isMounted = true;
-    const runCheck = async () => {
-      if (isMounted) await checkGrafanaHealth();
-    };
-    runCheck();
-    const interval = setInterval(runCheck, 30000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
   }, [grafanaBaseUrl]);
 
-  const handleManualRefresh = () => {
-    setIsRefreshing(true);
-    setReloadKey((prev) => prev + 1);
-    checkGrafanaHealth().finally(() => {
-      setTimeout(() => setIsRefreshing(false), 800);
-    });
-  };
+  useEffect(() => {
+    let mounted = true;
+    const run = async () => { if (mounted) await checkGrafanaHealth(); };
+    void run();
+    const timer = window.setInterval(() => void run(), 30000);
+    return () => { mounted = false; window.clearInterval(timer); };
+  }, [checkGrafanaHealth]);
 
-  // Determine iframe src URL
-  const selectedView = viewOptions.find((v) => v.id === activeView) || viewOptions[0];
-
+  const selectedView = viewOptions.find((view) => view.id === activeView) || viewOptions[0];
+  const params = new URLSearchParams({ from: timeRange, to: "now", theme: "light" });
+  if (refreshInterval) params.set("refresh", refreshInterval);
   let iframeUrl = "";
   if (selectedView?.panelId) {
-    const params = new URLSearchParams({
-      orgId: "1",
-      panelId: String(selectedView.panelId),
-      from: timeRange,
-      to: "now",
-      theme: "dark",
-    });
-    if (refreshInterval) params.set("refresh", refreshInterval);
-    iframeUrl = `${grafanaBaseUrl}/d-solo/${dashboardUid}/${dashboardSlug}?${params.toString()}`;
+    params.set("orgId", "1"); params.set("panelId", String(selectedView.panelId));
+    iframeUrl = grafanaBaseUrl + "/d-solo/" + dashboardUid + "/" + dashboardSlug + "?" + params.toString();
   } else {
-    const params = new URLSearchParams({
-      kiosk: "tv",
-      from: timeRange,
-      to: "now",
-      theme: "dark",
-    });
-    if (refreshInterval) params.set("refresh", refreshInterval);
-    iframeUrl = `${grafanaBaseUrl}/d/${dashboardUid}/${dashboardSlug}?${params.toString()}`;
+    params.set("kiosk", "tv");
+    iframeUrl = grafanaBaseUrl + "/d/" + dashboardUid + "/" + dashboardSlug + "?" + params.toString();
   }
+  const externalUrl = grafanaBaseUrl + "/d/" + dashboardUid + "/" + dashboardSlug + "?from=" + timeRange + "&to=now";
 
-  const externalGrafanaUrl = `${grafanaBaseUrl}/d/${dashboardUid}/${dashboardSlug}?refresh=${refreshInterval || "5s"}`;
+  const refresh = async () => {
+    setIsRefreshing(true);
+    setReloadKey((value) => value + 1);
+    await checkGrafanaHealth();
+    setIsRefreshing(false);
+  };
 
   return (
-    <section className="mb-12">
-      {/* Section Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+    <section className="space-y-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-3">
-            <h2 className="text-[24px] font-black text-white font-[var(--font-heading)] flex items-center gap-3">
-              <span className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-sm shadow-[0_0_12px_rgba(99,102,241,0.3)]">
-                📊
-              </span>
-              {title}
-            </h2>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono border border-slate-700 bg-slate-900/80">
-              {grafanaOnline === null ? (
-                <span className="text-slate-400 flex items-center gap-1">Checking...</span>
-              ) : grafanaOnline ? (
-                <span className="text-emerald-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  GATEWAY CONNECTED
-                </span>
-              ) : (
-                <span className="text-rose-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-rose-400" />
-                  UNAVAILABLE
-                </span>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[18px] font-bold tracking-tight text-[#342d26]">{title}</h2>
+            <span className={"sa-status " + (grafanaOnline === true ? "sa-status--good" : grafanaOnline === false ? "sa-status--danger" : "sa-status--neutral")}>
+              <span className="sa-status-dot" />{grafanaOnline === true ? "Gateway connected" : grafanaOnline === false ? "Gateway unavailable" : "Checking gateway"}
+            </span>
           </div>
-          <p className="text-[13px] text-[var(--color-text-secondary)] mt-1 font-[var(--font-heading)]">
-            {description}
-          </p>
+          <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#8b8074]">{description}</p>
         </div>
-
-        {/* Top Control Bar */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Time Range Selector */}
-          <div className="flex items-center rounded-xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] p-0.5">
-            {TIME_RANGES.map((tr) => (
-              <button
-                key={tr.from}
-                onClick={() => setTimeRange(tr.from)}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  timeRange === tr.from
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "text-[var(--color-text-secondary)] hover:text-white"
-                }`}
-              >
-                {tr.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-1 rounded-xl border border-[#e8e0d5] bg-white p-1">
+            {TIME_RANGES.map((range) => <button key={range.from} type="button" onClick={() => setTimeRange(range.from)}
+              className={"rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition " + (timeRange === range.from ? "bg-[#76583b] text-white" : "text-[#806f5c] hover:bg-[#f6f1ea]")}>{range.label}</button>)}
           </div>
-
-          {/* Auto Refresh Dropdown */}
-          <select
-            value={refreshInterval}
-            onChange={(e) => setRefreshInterval(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] text-[12px] font-semibold text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
-          >
-            {REFRESH_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value} className="bg-slate-900">
-                {opt.label}
-              </option>
-            ))}
+          <select aria-label="Grafana refresh interval" value={refreshInterval} onChange={(event) => setRefreshInterval(event.target.value)} className="sa-input !min-h-[34px] !w-auto !py-1.5 text-[10px]">
+            {REFRESH_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-
-          {/* Manual Refresh Button */}
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={handleManualRefresh}
-            title="Force Refresh Data"
-            className="p-2 rounded-xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] text-[var(--color-text-secondary)] hover:text-white cursor-pointer transition-colors"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-indigo-400" : ""}`} />
-          </motion.button>
-
-          {/* Fullscreen Button */}
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Focus Mode"}
-            className="p-2 rounded-xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] text-[var(--color-text-secondary)] hover:text-white cursor-pointer transition-colors"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </motion.button>
-
-          {/* Open in Standalone Tab */}
-          <a
-            href={externalGrafanaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.3)] transition-all no-underline"
-          >
-            <span>Gateway Portal</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      </div>
-
-      {/* View Switcher Pills */}
-      {!hideViewOptions && viewOptions.length > 1 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4 scrollbar-none">
-          {viewOptions.map((v) => {
-            const isActive = activeView === v.id;
-            return (
-              <button
-                key={v.id}
-                onClick={() => setActiveView(v.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold transition-all whitespace-nowrap cursor-pointer border ${
-                  isActive
-                    ? "bg-gradient-to-r from-purple-600/30 to-indigo-600/30 border-purple-500/60 text-white shadow-[0_0_15px_rgba(168,85,247,0.25)]"
-                    : "bg-[var(--color-bg-card)] border-[var(--color-border-dark)] text-[var(--color-text-secondary)] hover:text-white hover:border-slate-700"
-                }`}
-              >
-                <span className="text-sm">{v.icon}</span>
-                <span>{v.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Grafana Frame Container / Clear Unavailable State */}
-      <div
-        className={`relative rounded-[2rem] overflow-hidden border border-[var(--color-border-dark)] shadow-[0_10px_40px_rgba(0,0,0,0.6)] bg-slate-950 transition-all duration-300 ${
-          isFullscreen
-            ? "fixed inset-4 z-[9999] h-[calc(100vh-2rem)] rounded-2xl"
-            : selectedView?.panelId
-            ? "h-[500px]"
-            : "h-[760px]"
-        }`}
-      >
-        {/* Glow Border Effect */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-400 opacity-60 z-20 pointer-events-none" />
-
-        {/* Status / Info Top Bar inside Frame */}
-        <div className="h-10 px-5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400 z-10 relative">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[11px] text-purple-400 font-bold uppercase tracking-wider">
-              {selectedView?.label || title}
-            </span>
-            <span className="text-slate-600">|</span>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              {selectedView?.description || description}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] font-mono">
-            <span className="text-slate-500">Gateway:</span>
-            <span className="text-emerald-400 font-semibold flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" /> /api/v1/platform/grafana
-            </span>
-          </div>
-        </div>
-
-        {/* Clear Unavailable State when Grafana is Offline or Access Denied */}
-        {grafanaOnline === false ? (
-          <div className="w-full h-[calc(100%-2.5rem)] flex flex-col items-center justify-center p-8 text-center bg-slate-950">
-            <div className="w-16 h-16 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(244,63,94,0.2)]">
-              <ShieldAlert className="w-8 h-8" />
-            </div>
-            <h3 className="text-lg font-bold text-white mb-2 font-[var(--font-heading)]">
-              Grafana Monitoring Gateway Unavailable
-            </h3>
-            <p className="text-sm text-slate-400 max-w-md mb-6 leading-relaxed">
-              {healthError ||
-                "The Grafana observability service is unreachable through the platform reverse proxy. Verify the container is active and your session carries valid SUPER_ADMIN platform credentials."}
-            </p>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleManualRefresh}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition shadow-lg shadow-indigo-600/30 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-                Retry Gateway Connection
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* Embedded IFrame through reverse proxy */
-          <iframe
-            key={`${iframeUrl}-${reloadKey}`}
-            ref={iframeRef}
-            src={iframeUrl}
-            className="w-full h-[calc(100%-2.5rem)] border-none bg-slate-950"
-            title={`Grafana - ${selectedView?.label || title}`}
-            loading="eager"
-          />
-        )}
-
-        {/* Fullscreen Exit Overlay Button */}
-        {isFullscreen && (
-          <button
-            onClick={() => setIsFullscreen(false)}
-            className="absolute top-12 right-6 z-30 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-bold border border-slate-700 flex items-center gap-2 shadow-2xl cursor-pointer"
-          >
-            <Minimize2 className="w-3.5 h-3.5" />
-            <span>Close Fullscreen</span>
+          <button type="button" onClick={refresh} aria-label="Refresh Grafana" className="sa-secondary-button !min-h-[34px] !px-3"><RefreshCw className={"h-3.5 w-3.5 " + (isRefreshing ? "animate-spin" : "")} /></button>
+          <button type="button" onClick={() => setIsFullscreen((value) => !value)} aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} className="sa-secondary-button !min-h-[34px] !px-3">
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
-        )}
+          <a className="sa-primary-button !min-h-[34px]" href={externalUrl} target="_blank" rel="noopener noreferrer">Open Grafana <ExternalLink className="h-3.5 w-3.5" /></a>
+        </div>
       </div>
 
-      {/* Telemetry Footer Meta Strip */}
-      <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-3.5 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold text-sm">
-            🐘
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider">
-              PostgreSQL Schema
-            </div>
-            <div className="text-[12px] font-bold text-white truncate">
-              platform_metrics (ssvm_grafana_ro)
-            </div>
-          </div>
+      {!hideViewOptions && viewOptions.length > 1 ? (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {viewOptions.map((view) => <button key={view.id} type="button" onClick={() => setActiveView(view.id)}
+            className={"inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-[11px] font-semibold transition " +
+              (activeView === view.id ? "border-[#c8b397] bg-[#f2ebe2] text-[#63482f]" : "border-[#e9e1d7] bg-white text-[#807467] hover:bg-[#faf8f5]")}>
+            <span>{view.icon}</span>{view.label}</button>)}
         </div>
+      ) : null}
 
-        <div className="p-3.5 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold text-sm">
-            🔥
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider">
-              Prometheus Scraper
-            </div>
-            <div className="text-[12px] font-bold text-white truncate">
-              Bearer Auth /metrics (15s interval)
-            </div>
-          </div>
+      <motion.div layout className={"overflow-hidden rounded-2xl border border-[#ded3c5] bg-[#15120f] shadow-[0_14px_40px_rgba(57,42,28,.10)] " + (isFullscreen ? "fixed inset-3 z-[9999] flex flex-col" : "")}>
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#28221c] px-4 py-3 text-[#efe7dc]">
+          <div className="min-w-0"><div className="text-[11px] font-bold">{selectedView?.label || title}</div><div className="mt-0.5 truncate text-[9px] text-[#b9ab9a]">{selectedView?.description || description}</div></div>
+          <div className="flex shrink-0 items-center gap-2 text-[9px] text-[#cabba9]"><Activity className="h-3.5 w-3.5" /><span>Platform gateway</span></div>
         </div>
-
-        <div className="p-3.5 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-sm">
-            🛡️
+        {grafanaOnline === null ? (
+          <div className="flex h-[540px] flex-col items-center justify-center gap-3 bg-[#f8f5f0] px-6 text-center"><RefreshCw className="h-6 w-6 animate-spin text-[#8b6a48]" /><div className="text-[12px] font-semibold text-[#514538]">Checking Grafana gateway</div><p className="text-[10px] text-[#918477]">The dashboard will appear after the platform gateway responds.</p></div>
+        ) : grafanaOnline === false ? (
+          <div className="flex h-[540px] flex-col items-center justify-center bg-[#f8f5f0] px-6 text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f8ece9] text-[#a45045]"><ShieldAlert className="h-6 w-6" /></div>
+            <h3 className="text-[14px] font-bold text-[#44382d]">Grafana monitoring is unavailable</h3><p className="mt-2 max-w-lg text-[11px] leading-5 text-[#887c70]">{healthError || "The protected monitoring gateway could not be reached."}</p>
+            <button type="button" onClick={refresh} className="sa-primary-button mt-4"><RefreshCw className="h-3.5 w-3.5" /> Retry connection</button>
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider">
-              Access Architecture
-            </div>
-            <div className="text-[12px] font-bold text-white truncate">
-              Reverse Proxy (PLATFORM session only)
-            </div>
-          </div>
-        </div>
+        ) : <iframe key={iframeUrl + "-" + reloadKey} src={iframeUrl} title={"Grafana - " + (selectedView?.label || title)}
+            className={"w-full flex-1 border-0 bg-[#15120f] " + (isFullscreen ? "min-h-0" : selectedView?.panelId ? "h-[520px]" : "h-[720px]")} loading="eager" allowFullScreen />}
+        {isFullscreen ? <button type="button" onClick={() => setIsFullscreen(false)} className="absolute right-5 top-3 z-10 rounded-lg border border-white/20 bg-[#30271f] px-3 py-2 text-[10px] font-bold text-white"><Minimize2 className="mr-1 inline h-3 w-3" /> Close full screen</button> : null}
+      </motion.div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[9px] text-[#978a7d]">
+        <span>Embedded through the authenticated platform reverse-proxy gateway.</span><span>Platform administrator access only · Gateway checked every 30 seconds.</span>
       </div>
     </section>
   );

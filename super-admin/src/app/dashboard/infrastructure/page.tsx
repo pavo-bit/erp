@@ -1,150 +1,53 @@
 "use client";
 
 import { useState } from "react";
-import { Server, Activity, Layers, Cpu, Database } from "lucide-react";
+import { Activity, Database, Layers, RefreshCw, Server, ShieldAlert, Wifi } from "lucide-react";
 import GrafanaDashboardSection from "@/components/GrafanaDashboardSection";
+import { useShfiOverview } from "@/lib/api";
+import { EmptyState, PageIntro, Panel, StatusPill } from "@/components/PlatformUI";
 
 type InfraView = "overview" | "api" | "queues";
-
+interface Dependency { name?: string; status?: string; latencyMs?: number; }
+interface HealthOverview {
+  overallStatus?: string; dependencies?: Record<string, Dependency>;
+  metrics?: { openIncidents?: number; criticalIncidents?: number };
+}
+const TABS: Array<{ id: InfraView; label: string; description: string }> = [
+  { id: "overview", label: "Platform overview", description: "Infrastructure overview and service telemetry" },
+  { id: "api", label: "API performance", description: "Throughput, latency percentiles and request failures" },
+  { id: "queues", label: "Queues & outbox", description: "Background processing, queue depth and outbox reliability" },
+];
 export default function InfrastructureMonitoringPage() {
   const [activeTab, setActiveTab] = useState<InfraView>("overview");
+  const { data, error, isLoading, mutate } = useShfiOverview();
+  const overview = data as HealthOverview | undefined;
+  const dependencies = Object.entries(overview?.dependencies || {});
+  const active = TABS.find((tab) => tab.id === activeTab) || TABS[0];
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg shadow-[0_0_15px_rgba(6,182,212,0.25)]">
-              🖥️
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-white font-[var(--font-heading)]">
-                Infrastructure Monitoring
-              </h1>
-              <p className="text-xs text-[var(--color-text-secondary)] mt-0.5 font-[var(--font-heading)]">
-                Deep cluster observablity: Node.js runtime, Redis BullMQ queues, and API SLO tracking
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* View Selector Tabs */}
-        <div className="flex items-center p-1 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)]">
-          <button
-            onClick={() => setActiveTab("overview")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "overview"
-                ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-600/30"
-                : "text-[var(--color-text-secondary)] hover:text-white"
-            }`}
-          >
-            🌌 Platform Overview
-          </button>
-          <button
-            onClick={() => setActiveTab("api")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "api"
-                ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-600/30"
-                : "text-[var(--color-text-secondary)] hover:text-white"
-            }`}
-          >
-            ⚡ API Performance
-          </button>
-          <button
-            onClick={() => setActiveTab("queues")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "queues"
-                ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-600/30"
-                : "text-[var(--color-text-secondary)] hover:text-white"
-            }`}
-          >
-            📬 Queues & Outbox
-          </button>
-        </div>
+    <div className="space-y-6">
+      <PageIntro eyebrow="Platform operations" title="Infrastructure & Grafana" description="Platform-wide observability, application performance and background-processing telemetry. Restricted to platform administrators."
+        action={<button type="button" onClick={() => mutate()} className="sa-secondary-button"><RefreshCw className="h-3.5 w-3.5" /> Refresh health</button>} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="sa-card flex items-center justify-between p-4"><div><div className="text-[10px] text-[#928679]">Overall health</div><div className="mt-1 text-[17px] font-bold text-[#3e342a]">{isLoading ? "Checking…" : error || !overview ? "Unavailable" : overview.overallStatus || "Unknown"}</div></div>{error || !overview ? <StatusPill status="UNKNOWN" /> : <StatusPill status={overview.overallStatus} />}</div>
+        <div className="sa-card flex items-center justify-between p-4"><div><div className="text-[10px] text-[#928679]">Open incidents</div><div className="mt-1 text-[17px] font-bold text-[#3e342a]">{isLoading || error ? "—" : overview?.metrics?.openIncidents ?? "—"}</div></div><ShieldAlert className="h-5 w-5 text-[#9d6f4b]" /></div>
+        <div className="sa-card flex items-center justify-between p-4"><div><div className="text-[10px] text-[#928679]">Critical incidents</div><div className="mt-1 text-[17px] font-bold text-[#3e342a]">{isLoading || error ? "—" : overview?.metrics?.criticalIncidents ?? "—"}</div></div><Activity className="h-5 w-5 text-[#9d6f4b]" /></div>
       </div>
-
-      {/* Cluster Health Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
-            <Server className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Container Runtime
-            </div>
-            <div className="text-xs font-bold text-white">Docker / Alpine Linux</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-            <Database className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Database Cluster
-            </div>
-            <div className="text-xs font-bold text-emerald-400">PostgreSQL 16 (Port 5433)</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center">
-            <Activity className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Redis / Queues
-            </div>
-            <div className="text-xs font-bold text-rose-400">BullMQ Active (Port 6379)</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[var(--color-bg-card)] border border-[var(--color-border-dark)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
-            <Cpu className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase">
-              Prometheus Scrape
-            </div>
-            <div className="text-xs font-bold text-amber-400">Bearer Auth (15s Interval)</div>
-          </div>
-        </div>
+      <Panel title="Service dependency health" description="Live dependency signals returned by the SHFI health endpoint." action={<StatusPill status={error || !overview ? "UNKNOWN" : overview.overallStatus} />}>
+        {isLoading ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[1,2,3,4].map((item) => <div key={item} className="h-20 animate-pulse rounded-xl bg-[#f2eee8]" />)}</div>
+          : error || dependencies.length === 0 ? <EmptyState icon={Server} title="Dependency status unavailable" description="No verified dependency readings were returned. Grafana may provide additional telemetry when its gateway is reachable." />
+          : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{dependencies.map(([key,dependency]) => {
+            const Icon = key.toLowerCase().includes("database") ? Database : key.toLowerCase().includes("queue") ? Layers : key.toLowerCase().includes("redis") ? Wifi : Server;
+            return <div key={key} className="rounded-xl border border-[#eee7de] bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f5efe7] text-[#806144]"><Icon className="h-4 w-4" /></div><StatusPill status={dependency.status} /></div><div className="mt-3 text-[11px] font-bold text-[#473b30]">{dependency.name || key}</div><div className="mt-1 text-[10px] text-[#928679]">{typeof dependency.latencyMs === "number" ? "Reported latency " + dependency.latencyMs + " ms" : "Latency not reported"}</div></div>;
+          })}</div>}
+      </Panel>
+      <div className="flex flex-wrap gap-2 rounded-xl border border-[#e9e1d7] bg-white p-1.5">
+        {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={"rounded-lg px-4 py-2 text-[11px] font-bold transition " + (activeTab === tab.id ? "bg-[#76583b] text-white shadow-sm" : "text-[#786c60] hover:bg-[#f7f3ed]")}>{tab.label}</button>)}
       </div>
-
-      {/* Render selected dashboard */}
-      {activeTab === "overview" && (
-        <GrafanaDashboardSection
-          dashboardUid="ssvm_platform_overview"
-          dashboardSlug="platform-overview"
-          title="Platform Overview Telemetry"
-          description="High-level platform-wide resource consumption, active institutions, and user distribution"
-          hideViewOptions={true}
-        />
-      )}
-
-      {activeTab === "api" && (
-        <GrafanaDashboardSection
-          dashboardUid="ssvm_api_performance"
-          dashboardSlug="api-performance"
-          title="API Latency & Error Telemetry"
-          description="End-to-end HTTP request throughput, p50/p95/p99 latency quantiles, and route error rates"
-          hideViewOptions={true}
-        />
-      )}
-
-      {activeTab === "queues" && (
-        <GrafanaDashboardSection
-          dashboardUid="ssvm_queues_and_outbox"
-          dashboardSlug="queues-and-outbox"
-          title="BullMQ Queues & Outbox Reliability"
-          description="Background worker queue depths, dead-letter monitoring, and transactional outbox event streams"
-          hideViewOptions={true}
-        />
-      )}
+      <GrafanaDashboardSection
+        dashboardUid={activeTab === "overview" ? "ssvm_platform_overview" : activeTab === "api" ? "ssvm_api_performance" : "ssvm_queues_and_outbox"}
+        dashboardSlug={activeTab === "overview" ? "platform-overview" : activeTab === "api" ? "api-performance" : "queues-and-outbox"}
+        title={active.label} description={active.description} hideViewOptions />
     </div>
   );
 }

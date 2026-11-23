@@ -1,121 +1,63 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { Building2, Plus, Search, ShieldCheck, Clock } from "lucide-react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Building2, Clock3, GraduationCap, Search, SlidersHorizontal, Users } from "lucide-react";
 import { useSchools } from "@/lib/api";
+import { EmptyState, MetricCard, PageIntro, Panel, StatusPill } from "@/components/PlatformUI";
 
+interface SchoolRecord {
+  id: string; name: string; code?: string; email?: string; domain?: string; city?: string; state?: string;
+  status?: string; isActive?: boolean;
+  subscription?: { status?: string; planConfig?: { name?: string } } | null;
+  _count?: { students?: number; teachers?: number };
+}
 export default function SchoolsPage() {
   const [searchTerm, setSearchTerm] = useState("");
-  const { data: schoolsData, isLoading } = useSchools();
-
-  const schools = Array.isArray(schoolsData)
-    ? schoolsData.filter(
-        (s: any) =>
-          !searchTerm ||
-          (s.name && s.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (s.code && s.code.toLowerCase().includes(searchTerm.toLowerCase()))
-      )
-    : [];
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const { data: schoolsData, error, isLoading } = useSchools();
+  const allSchools: SchoolRecord[] = Array.isArray(schoolsData) ? schoolsData : [];
+  const schools = useMemo(() => allSchools.filter((school) => {
+    const query = searchTerm.trim().toLowerCase();
+    const matchesSearch = !query || [school.name, school.code, school.email, school.city, school.domain].some((value) => value?.toLowerCase().includes(query));
+    const status = (school.status || (school.isActive ? "ACTIVE" : "INACTIVE")).toUpperCase();
+    return matchesSearch && (statusFilter === "ALL" || (statusFilter === "ACTIVE" ? status === "ACTIVE" : status !== "ACTIVE"));
+  }), [allSchools, searchTerm, statusFilter]);
+  const activeCount = allSchools.filter((school) => (school.status || (school.isActive ? "ACTIVE" : "INACTIVE")).toUpperCase() === "ACTIVE").length;
+  const students = allSchools.reduce((sum, school) => sum + Number(school._count?.students || 0), 0);
+  const teachers = allSchools.reduce((sum, school) => sum + Number(school._count?.teachers || 0), 0);
 
   return (
-    <div className="max-w-[1600px] mx-auto animate-in fade-in duration-500 space-y-8 pt-2">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
-          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-bold uppercase tracking-widest mb-4">
-            <ShieldCheck className="w-4 h-4" /> Tenant Management
-          </motion.div>
-          <h1 className="text-[40px] font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-blue-200 to-slate-400 font-[var(--font-heading)] leading-tight">
-            School Network
-          </h1>
-          <p className="text-[15px] text-slate-400 mt-2 font-medium max-w-xl">
-            Provision, monitor, and manage the isolated school environments deployed on the platform.
-          </p>
-        </div>
-        
-        <div className="flex items-center gap-4">
-          <div className="relative group">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 group-focus-within:text-blue-400 transition-colors" />
-            <input 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search tenants..."
-              className="pl-11 pr-4 py-3 bg-slate-900 border border-slate-800 rounded-xl text-sm font-medium text-white outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 w-64 transition-all"
-            />
-          </div>
-        </div>
+    <div className="space-y-6">
+      <PageIntro eyebrow="Institution management" title="School Network" description="Browse school tenants, inspect their operational footprint and manage tenant-specific configuration." />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total schools" value={error ? "—" : allSchools.length.toLocaleString("en-IN")} icon={Building2} loading={isLoading} />
+        <MetricCard label="Active schools" value={error ? "—" : activeCount.toLocaleString("en-IN")} icon={Building2} accent="#64816e" loading={isLoading} />
+        <MetricCard label="Student records" value={error ? "—" : students.toLocaleString("en-IN")} icon={GraduationCap} accent="#9a7955" loading={isLoading} />
+        <MetricCard label="Teacher records" value={error ? "—" : teachers.toLocaleString("en-IN")} icon={Users} accent="#8b765f" loading={isLoading} />
       </div>
-
-      <div className="bg-slate-900/50 backdrop-blur-xl rounded-3xl border border-slate-800 shadow-2xl overflow-hidden">
-        {isLoading ? (
-          <div className="p-12 text-center text-slate-500">Loading school tenants...</div>
-        ) : schools.length === 0 ? (
-          <div className="p-12 text-center text-slate-500">
-            <Building2 className="w-12 h-12 mx-auto text-slate-600 mb-2" />
-            <p className="font-semibold text-slate-300">No School Tenants Found</p>
-            <p className="text-sm text-slate-500 mt-1">Provision a new school tenant via the SaaS Provisioning Wizard.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-800/50 border-b border-slate-800 text-slate-400 text-xs uppercase tracking-wider font-bold">
-                  <th className="p-6">Tenant Name</th>
-                  <th className="p-6">Code</th>
-                  <th className="p-6">Contact / Domain</th>
-                  <th className="p-6">Status</th>
-                  <th className="p-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {schools.map((school: any) => (
-                  <tr key={school.id} className="hover:bg-slate-800/20 transition-colors">
-                    <td className="p-6 font-bold text-white flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
-                        <Building2 className="w-5 h-5" />
-                      </div>
-                      <Link
-                        href={`/dashboard/schools/${school.id}`}
-                        className="hover:text-blue-400 transition-colors"
-                      >
-                        {school.name}
-                      </Link>
-                    </td>
-                    <td className="p-6 font-mono text-sm text-slate-400">{school.code || "-"}</td>
-                    <td className="p-6 text-sm text-slate-400">{school.email || school.domain || "Standard"}</td>
-                    <td className="p-6">
-                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                        {school.status || "ACTIVE"}
-                      </span>
-                    </td>
-                    <td className="p-6 text-right space-x-3">
-                      <Link
-                        href={`/dashboard/schools/${school.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20 transition-colors"
-                      >
-                        Detail & Health →
-                      </Link>
-                      <Link
-                        href={`/dashboard/schools/${school.id}/shifts`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/10 border border-blue-500/20 text-blue-400 hover:bg-blue-500/20 transition-colors"
-                      >
-                        <Clock className="w-3.5 h-3.5" /> Configure Shifts
-                      </Link>
-                      <Link
-                        href={`/dashboard/schools/${school.id}/modules`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-purple-500/10 border border-purple-500/20 text-purple-400 hover:bg-purple-500/20 transition-colors"
-                      >
-                        Manage Modules →
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <Panel title="Tenant directory" description="Search and filter registered school environments." action={<span className="text-[10px] font-semibold text-[#95887a]">{error ? "Unavailable" : schools.length + " of " + allSchools.length + " schools"}</span>} bodyClassName="p-0">
+        <div className="flex flex-col gap-3 border-b border-[#f0ebe5] p-4 sm:flex-row sm:items-center">
+          <div className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a09283]" /><input className="sa-input pl-10" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search by school, code, email or city" /></div>
+          <div className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4 text-[#9a8d7e]" /><select className="sa-input min-w-[150px]" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="OTHER">Other statuses</option></select></div>
+        </div>
+        {error ? <div className="p-6 text-sm text-[#9a5146]">Unable to load school tenants. Check the platform API and retry.</div>
+          : isLoading ? <div className="p-10 text-center text-xs text-[#928679]">Loading school directory…</div>
+          : schools.length === 0 ? <EmptyState icon={Building2} title="No matching school tenants" description="Try a different search or status filter. Newly approved institutions appear here after provisioning." />
+          : <div className="sa-table-wrap"><table className="sa-table">
+            <thead><tr><th>Institution</th><th>Location</th><th>Population</th><th>Subscription</th><th>Status</th><th className="text-right">Management</th></tr></thead>
+            <tbody>{schools.map((school) => (
+              <tr key={school.id}>
+                <td><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f4eee6] text-[#806144]"><Building2 className="h-4 w-4" /></div><div><Link href={"/dashboard/schools/" + school.id} className="font-bold text-[#493a2c] no-underline hover:text-[#876443]">{school.name}</Link><div className="mt-0.5 text-[10px] text-[#9a8e81]">{school.code || school.email || "School tenant"}</div></div></div></td>
+                <td>{[school.city, school.state].filter(Boolean).join(", ") || "—"}</td>
+                <td><div className="font-semibold">{(school._count?.students ?? 0).toLocaleString("en-IN")} students</div><div className="mt-0.5 text-[10px] text-[#9a8e81]">{(school._count?.teachers ?? 0).toLocaleString("en-IN")} teachers</div></td>
+                <td><div className="font-semibold">{school.subscription?.planConfig?.name || "Not assigned"}</div><div className="mt-0.5 text-[10px] text-[#9a8e81]">{school.subscription?.status || "—"}</div></td>
+                <td><StatusPill status={school.status || (school.isActive ? "ACTIVE" : "INACTIVE")} /></td>
+                <td><div className="flex flex-wrap justify-end gap-2"><Link className="sa-secondary-button" href={"/dashboard/schools/" + school.id}>Overview</Link><Link className="sa-secondary-button" href={"/dashboard/schools/" + school.id + "/modules"}>Modules</Link><Link className="sa-secondary-button" href={"/dashboard/schools/" + school.id + "/shifts"}><Clock3 className="h-3.5 w-3.5" /> Shifts</Link></div></td>
+              </tr>
+            ))}</tbody>
+          </table></div>}
+      </Panel>
     </div>
   );
 }
