@@ -64,7 +64,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (user?.role !== "SUPER_ADMIN") return { success: false, error: "Super Admin access only" };
       
       setUser(user);
-      router.push("/dashboard");
       return { success: true };
     } catch {
       return { success: false, error: "Network error" };
@@ -84,7 +83,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.data.user.role !== "SUPER_ADMIN") return { success: false, error: "Super Admin access only" };
       
       setUser(data.data.user);
-      router.push("/dashboard");
       return { success: true };
     } catch {
       return { success: false, error: "Network error" };

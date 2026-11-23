@@ -1,10 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useAuth } from "@/lib/auth-context";
 
 export default function Home() {
-  const router = useRouter();
-  useEffect(() => { router.replace("/login"); }, [router]);
+  const { user, loading } = useAuth();
+  useEffect(() => {
+    if (!loading) {
+      if (user?.role === "SUPER_ADMIN") {
+        window.location.assign("/dashboard");
+      } else {
+        window.location.assign("/login");
+      }
+    }
+  }, [user, loading]);
   return null;
 }

@@ -8,13 +8,20 @@ import "./creative-login.css";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, verify2FA } = useAuth();
+  const { user, loading: authLoading, login, verify2FA } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // If already authenticated as SUPER_ADMIN, immediately forward to dashboard
+  useEffect(() => {
+    if (!authLoading && user?.role === "SUPER_ADMIN") {
+      window.location.assign("/dashboard");
+    }
+  }, [user, authLoading]);
 
   const [requires2FA, setRequires2FA] = useState(false);
   const [tempToken, setTempToken] = useState("");
@@ -673,10 +680,36 @@ export default function LoginPage() {
   };
 
   // Demo auto-fill helper
-  const handleQuickFill = () => {
+  const handleQuickFill = (autoSubmit: boolean = false) => {
+    if (emailInputRef.current) emailInputRef.current.value = "mayureshmohanty07@gmail.com";
+    if (passwordInputRef.current) passwordInputRef.current.value = "85g6010127";
     handleEmailInput("mayureshmohanty07@gmail.com");
     handlePasswordInput("85g6010127");
     executePullingTimeline(true, true);
+
+    if (autoSubmit) {
+      setTimeout(() => {
+        executeDirectLogin("mayureshmohanty07@gmail.com", "85g6010127");
+      }, 150);
+    }
+  };
+
+  const executeDirectLogin = async (submitEmail: string, submitPassword: string) => {
+    setError("");
+    setLoading(true);
+    const res = await login(submitEmail, submitPassword);
+    if (res.requires2FA) {
+      setRequires2FA(true);
+      setTempToken(res.tempToken || "");
+      setLoading(false);
+      return;
+    }
+    if (!res.success) {
+      setError(res.error || "Invalid superadmin credentials");
+      setLoading(false);
+      return;
+    }
+    window.location.assign("/dashboard");
   };
 
   // Login Submission
@@ -699,6 +732,8 @@ export default function LoginPage() {
       if (!res.success) {
         setError(res.error || "Invalid 2FA OTP code");
         setLoading(false);
+      } else {
+        window.location.assign("/dashboard");
       }
       return;
     }
@@ -725,21 +760,20 @@ export default function LoginPage() {
       return;
     }
 
-    // Success Exit Animation: Machine & Form Disintegrate into Dashboard!
-    gsap.to("svg.machine-svg > *", {
-      duration: 0.1,
-      opacity: 0,
-      stagger: { each: 0.03, from: "random", ease: "none" },
-    });
-    gsap.to(".form-container .form-row, .brand-header", {
-      delay: 0.25,
-      duration: 0.12,
-      opacity: 0,
-      stagger: 0.08,
-      onComplete: () => {
-        router.push("/dashboard");
-      },
-    });
+    // Success Exit: Reliable page navigation to dashboard
+    try {
+      gsap.to("svg.machine-svg > *", {
+        duration: 0.1,
+        opacity: 0,
+        stagger: { each: 0.02, from: "random", ease: "none" },
+      });
+      gsap.to(".form-container .form-row, .brand-header", {
+        duration: 0.1,
+        opacity: 0,
+      });
+    } catch {}
+
+    window.location.assign("/dashboard");
   };
 
   return (
@@ -1217,21 +1251,33 @@ export default function LoginPage() {
         </svg>
       </div>
 
-      {/* Floating Demo Quick-Fill Pill */}
-      <button
-        type="button"
-        onClick={handleQuickFill}
-        className="quick-demo-pill"
-        title="Fill credentials and watch the Rube Goldberg machine execute"
-      >
-        <span>⚡</span>
-        <span>
-          <strong>Quick Auto-Fill:</strong> mayureshmohanty07@gmail.com / 85g6010127
-        </span>
-        <span className="text-[10px] text-gray-500 underline ml-1">
-          (Watch Machine)
-        </span>
-      </button>
+      {/* Floating Demo Quick-Fill Pill & Direct Sign-in */}
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => handleQuickFill(false)}
+          className="quick-demo-pill"
+          title="Fill credentials and watch the Rube Goldberg machine execute"
+        >
+          <span>⚡</span>
+          <span>
+            <strong>Auto-Fill:</strong> mayureshmohanty07@gmail.com
+          </span>
+          <span className="text-[10px] text-gray-500 underline ml-1">
+            (Watch Machine)
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleQuickFill(true)}
+          className="px-4 py-2 bg-[#f15a24] hover:bg-[#e64e19] text-white text-[12px] font-bold rounded-full shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+          title="Sign in immediately to dashboard"
+        >
+          <span>🚀</span>
+          <span>Direct Sign-In</span>
+        </button>
+      </div>
     </div>
   );
 }
