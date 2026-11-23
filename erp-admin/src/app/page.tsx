@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/auth-context";
+import PasswordInput from "@/components/PasswordInput";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function LoginContent() {
@@ -222,13 +223,13 @@ function LoginContent() {
                     
                     <div className="mb-4.5">
                       <label className="block font-[var(--font-heading)] text-[12px] font-semibold text-gray-900 mb-1.5 tracking-[0.03em]">Password</label>
-                      <input
-                        type="password"
+                      <PasswordInput
+                        id="password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
                         required
-                        autoComplete="new-password"
+                        autoComplete="current-password"
                         name="password_secure_field"
                         className="w-full p-[12px_16px] border-[1.5px] border-gray-200 rounded-xl text-[14px] text-gray-900 bg-white outline-none focus:border-orange-500 focus:ring-[3px] focus:ring-orange-500/10 transition-all font-[var(--font-body)] mb-5"
                       />

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import PasswordInput from "@/components/PasswordInput";
 import gsap from "gsap";
 import "./creative-login.css";
 
@@ -808,19 +809,20 @@ export default function LoginPage() {
               </label>
 
               {/* Password Row */}
-              <label className="form-row">
-                <input
+              <div className="form-row">
+                <label htmlFor="password" className="sr-only">Super Admin password</label>
+                <PasswordInput
                   ref={passwordInputRef}
                   autoComplete="current-password"
-                  type="password"
                   id="password"
                   name="password"
                   placeholder="password"
                   value={password}
                   onChange={(e) => handlePasswordInput(e.target.value)}
                   required
+                  buttonClassName="text-[#777] hover:text-black focus-visible:ring-black"
                 />
-              </label>
+              </div>
 
               {/* Remember Row */}
               <div className="form-row">
