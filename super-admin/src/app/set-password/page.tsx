@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function SetPasswordPage() {
   const [password, setPassword] = useState("");
@@ -30,9 +31,9 @@ export default function SetPasswordPage() {
       <h1>Set Password</h1>
       <form onSubmit={submit}>
         <label htmlFor="password">New password</label>
-        <input id="password" type="password" value={password} onChange={e=>setPassword(e.target.value)} required />
+        <PasswordInput id="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="new-password" className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900" buttonClassName="hover:text-black" />
         <label htmlFor="confirm">Confirm password</label>
-        <input id="confirm" type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} required />
+        <PasswordInput id="confirm" value={confirm} onChange={e=>setConfirm(e.target.value)} required autoComplete="new-password" className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900" buttonClassName="hover:text-black" />
         <button type="submit">Set password</button>
       </form>
       {status && <p role="status">{status}</p>}
