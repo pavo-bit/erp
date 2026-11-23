@@ -4,16 +4,30 @@ import { useEffect,useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence,motion } from "framer-motion";
-import { Activity,BarChart3,Building2,ClipboardList,Database,LayoutDashboard,LogOut,Menu,Network,Settings2,ShieldCheck,Server,X } from "lucide-react";
+import { Activity,BarChart3,Building2,ChevronDown,ClipboardList,Database,LayoutDashboard,LogOut,Menu,Network,Settings2,ShieldCheck,Server,X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { SuperAdminBreadcrumbs } from "@/components/Breadcrumbs";
 
-export interface SuperAdminNavItem {icon:string;label:string;href:string;gradient:string;matchPrefix?:boolean;}
+export interface SuperAdminSubItem {label:string;href:string;badge?:string;}
+export interface SuperAdminNavItem {icon:string;label:string;href:string;gradient:string;matchPrefix?:boolean;children?:SuperAdminSubItem[];}
 export interface SuperAdminNavGroup {title:string;items:SuperAdminNavItem[];}
 export const SUPER_ADMIN_NAV_GROUPS:SuperAdminNavGroup[]=[
   {title:"WORKSPACE",items:[{icon:"dashboard",label:"Command Center",href:"/dashboard",gradient:"instrument",matchPrefix:false}]},
   {title:"SCHOOL ECOSYSTEM",items:[
-    {icon:"schools",label:"School Network",href:"/dashboard/schools",gradient:"instrument",matchPrefix:true},
+    {
+      icon:"schools",
+      label:"School Network",
+      href:"/dashboard/schools",
+      gradient:"instrument",
+      matchPrefix:true,
+      children:[
+        {label:"Directory",href:"/dashboard/schools"},
+        {label:"Finance Monitoring",href:"/dashboard/schools/finance",badge:"1"},
+        {label:"TOTP Security (2FA)",href:"/dashboard/schools/totp",badge:"3"},
+        {label:"Grafana & Prometheus",href:"/dashboard/schools/monitoring",badge:"4"},
+        {label:"Gateway & Password Reset",href:"/dashboard/schools/gateway-reset",badge:"2"},
+      ]
+    },
     {icon:"requests",label:"Registrations & Onboarding",href:"/dashboard/requests",gradient:"instrument",matchPrefix:true},
   ]},
   {title:"INTELLIGENCE",items:[{icon:"analytics",label:"Global Analytics",href:"/dashboard/analytics",gradient:"instrument",matchPrefix:true}]},
@@ -28,7 +42,12 @@ export const SUPER_ADMIN_NAV_GROUPS:SuperAdminNavGroup[]=[
   ]},
 ];
 const NAV_ICONS={dashboard:LayoutDashboard,schools:Building2,requests:ClipboardList,analytics:BarChart3,security:ShieldCheck,governance:Database,infrastructure:Server,health:Activity,settings:Settings2};
-export function isRouteActive(currentPath:string,item:SuperAdminNavItem):boolean{return item.matchPrefix?currentPath===item.href||currentPath.startsWith(item.href+"/"):currentPath===item.href;}
+export function isRouteActive(currentPath:string,item:SuperAdminNavItem):boolean{
+  if (item.children) {
+    return currentPath === item.href || item.children.some(c => currentPath === c.href || currentPath.startsWith(c.href + "/"));
+  }
+  return item.matchPrefix?currentPath===item.href||currentPath.startsWith(item.href+"/"):currentPath===item.href;
+}
 
 function Brand(){
   return <Link href="/dashboard" className="flex items-center gap-3 px-5 py-5 no-underline">
@@ -38,18 +57,72 @@ function Brand(){
 }
 function Navigation({onNavigate}:{onNavigate?:()=>void}){
   const pathname=usePathname();
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ "/dashboard/schools": true });
+
+  const toggleExpand = (href: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setExpanded(prev => ({ ...prev, [href]: !prev[href] }));
+  };
+
   return <nav aria-label="Super Admin navigation" className="sa-scrollbar flex-1 overflow-y-auto px-3 pb-4 pt-2">
     {SUPER_ADMIN_NAV_GROUPS.map(group=><div key={group.title} className="mb-5">
       <div className="sa-nav-group-label px-3 pb-2 text-[8px] font-semibold uppercase tracking-[.19em]">{group.title}</div>
       <div className="space-y-1">{group.items.map(item=>{
-        const active=isRouteActive(pathname,item);const Icon=NAV_ICONS[item.icon as keyof typeof NAV_ICONS]||LayoutDashboard;
-        return <Link key={item.href} href={item.href} onClick={onNavigate} aria-current={active?"page":undefined}
-          className="sa-nav-link group relative flex items-center gap-3 rounded-2xl px-3 py-[10px] text-[11px] font-medium no-underline">
-          {active?<motion.span layoutId="sa-nav-indicator" className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[#f15a24]"/>:null}
-          <span className="sa-nav-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"><Icon className="h-[15px] w-[15px]" strokeWidth={1.65}/></span>
-          <span className="min-w-0 flex-1 leading-4">{item.label}</span>
-          {active?<span className="sa-nav-active-dot h-1.5 w-1.5 rounded-full"/>:null}
-        </Link>;
+        const active=isRouteActive(pathname,item);
+        const Icon=NAV_ICONS[item.icon as keyof typeof NAV_ICONS]||LayoutDashboard;
+        const hasChildren = Boolean(item.children && item.children.length > 0);
+        const isExpanded = expanded[item.href] ?? active;
+
+        return <div key={item.href} className="space-y-1">
+          <div className="group relative flex items-center">
+            <Link href={item.href} onClick={onNavigate} aria-current={active?"page":undefined}
+              className="sa-nav-link flex-1 relative flex items-center gap-3 rounded-2xl px-3 py-[10px] text-[11px] font-medium no-underline">
+              {active?<motion.span layoutId="sa-nav-indicator" className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[#f15a24]"/>:null}
+              <span className="sa-nav-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"><Icon className="h-[15px] w-[15px]" strokeWidth={1.65}/></span>
+              <span className="min-w-0 flex-1 leading-4">{item.label}</span>
+              {active?<span className="sa-nav-active-dot h-1.5 w-1.5 rounded-full"/>:null}
+            </Link>
+
+            {hasChildren && (
+              <button
+                type="button"
+                onClick={(e) => toggleExpand(item.href, e)}
+                className="absolute right-2 p-1.5 text-[#9a8e81] hover:text-[#282828] rounded-lg transition-transform duration-200 cursor-pointer"
+                aria-label={`Toggle ${item.label} submenu`}
+              >
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />
+              </button>
+            )}
+          </div>
+
+          {hasChildren && isExpanded && (
+            <div className="ml-6 space-y-1 pl-3 border-l border-[#e7e1d8]">
+              {item.children!.map((sub) => {
+                const isSubActive = pathname === sub.href;
+                return (
+                  <Link
+                    key={sub.href}
+                    href={sub.href}
+                    onClick={onNavigate}
+                    className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-[10px] font-medium transition no-underline ${
+                      isSubActive
+                        ? "bg-[#ffffff] text-[#f15a24] shadow-xs font-semibold"
+                        : "text-[#7a7063] hover:text-[#333333] hover:bg-white/60"
+                    }`}
+                  >
+                    <span>{sub.label}</span>
+                    {sub.badge && (
+                      <span className="rounded-full bg-[#f4ede4] px-1.5 py-0.2 text-[8px] font-bold text-[#8c6b47]">
+                        {sub.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>;
       })}</div>
     </div>)}
   </nav>;
