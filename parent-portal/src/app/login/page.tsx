@@ -32,7 +32,7 @@ function normaliseIndianMobile(value: string): string | null {
     digits.length === 11 && digits.startsWith("0") ? digits.slice(1) :
     digits.length === 12 && digits.startsWith("91") ? digits.slice(2) :
     "";
-  return /^[6-9]\\d{9}$/.test(tenDigits) ? tenDigits : null;
+  return /^[6-9]\d{9}$/.test(tenDigits) ? tenDigits : null;
 }
 
 function BrandMark({ small = false }: { small?: boolean }) {
@@ -123,7 +123,7 @@ export default function Login() {
         return;
       }
       if (cleanIdentifier.includes("@")) {
-        const emailPattern = /^[^\s@]+@[^\s@]+\\.[^\s@]+$/;
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailPattern.test(cleanIdentifier)) {
           setError("Enter a valid email address.");
           return;
