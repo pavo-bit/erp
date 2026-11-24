@@ -346,6 +346,24 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
 
+    // Assigned staff permissions are bound to a server-side session. A password
+    // reset deactivates every session; a later login must create a fresh sid.
+    if (user.permissionGroupId && !("impersonated" in payload && payload.impersonated === true)) {
+      const sessionId = "sid" in payload && typeof payload.sid === "string" ? payload.sid : null;
+      if (!sessionId) {
+        res.status(401).json({ success: false, error: "Staff session is invalid. Please sign in again.", code: "SESSION_REVOKED" });
+        return;
+      }
+      const activeSession = await authDb.userSession.findUnique({
+        where: { sessionId },
+        select: { userId: true, isActive: true, expiresAt: true },
+      });
+      if (!activeSession || activeSession.userId !== userId || !activeSession.isActive || activeSession.expiresAt <= new Date()) {
+        res.status(401).json({ success: false, error: "Staff session has been revoked. Please sign in again.", code: "SESSION_REVOKED" });
+        return;
+      }
+    }
+
     // Phase 2C: Enforce mustChangePassword
     const userWithPasswordPolicy = await authDb.user.findUnique({
       where: { id: userId },

@@ -21,6 +21,23 @@ export const STAFF_PERMISSION_MODULES = {
   documents: "Documents",
 } as const;
 
+export const ADMIN_ASSISTED_PASSWORD_RESET_ROLES = [
+  "ADMISSION_MANAGER",
+  "LIBRARIAN",
+  "ASSET_MANAGER",
+  "CUSTOM_STAFF",
+  "WEBSITE_ADMIN",
+  "TEACHER",
+  "ACCOUNTANT",
+  "HR",
+  "RECEPTIONIST",
+] as const;
+
+export function requiresAdminAssistedPasswordReset(role: string, permissionGroupId?: string | null): boolean {
+  return Boolean(permissionGroupId) ||
+    (ADMIN_ASSISTED_PASSWORD_RESET_ROLES as readonly string[]).includes(role);
+}
+
 export const STAFF_PERMISSION_ACTIONS = [
   "read",
   "create",

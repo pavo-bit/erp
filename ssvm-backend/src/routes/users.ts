@@ -271,8 +271,8 @@ router.post("/:id/temporary-password", authenticate, requireDirectRole("ERP_ADMI
         data: { revokedAt: new Date() },
       });
       await tx.refreshToken.updateMany({
-        where: { userId: existing.id, revokedAt: null },
-        data: { revokedAt: new Date() },
+        where: { userId: existing.id, isRevoked: false },
+        data: { revokedAt: new Date(), isRevoked: true },
       });
       await tx.userSession.updateMany({ where: { userId: existing.id, isActive: true }, data: { isActive: false } });
     });
@@ -336,7 +336,18 @@ router.put("/:id/reset-password", authenticate, requireDirectRole("ERP_ADMIN"), 
       await tx.passwordSetupToken.create({
         data: { schoolId, userId: existing.id, tokenHash, expiresAt, createdBy: req.user.id },
       });
-      await tx.refreshToken.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.user.update({
+        where: { id: existing.id },
+        data: { mustChangePassword: true, passwordChangedAt: new Date() },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: existing.id, isRevoked: false },
+        data: { revokedAt: new Date(), isRevoked: true },
+      });
+      await tx.userSession.updateMany({
+        where: { userId: existing.id, isActive: true },
+        data: { isActive: false },
+      });
     });
 
     const link = erpAdminPasswordSetupLink(rawToken);

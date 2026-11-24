@@ -212,6 +212,7 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     label: "Reception",
     href: "/admin/reception",
     children: [
+      { icon: "🛎️", label: "Reception & Visitors", href: "/admin/reception" },
     ],
   },
   {
@@ -219,6 +220,7 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     label: "Discipline & Conduct",
     href: "/admin/discipline",
     children: [
+      { icon: "⚖️", label: "Discipline & Conduct", href: "/admin/discipline" },
     ],
   },
 
@@ -250,8 +252,6 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     href: "/admin/settings",
     children: [
       { icon: "👤", label: "Users & Roles", href: "/admin/users" },
-      { icon: "⚖️", label: "Discipline & Conduct", href: "/admin/discipline" },
-      { icon: "🛎️", label: "Reception & Visitors", href: "/admin/reception" },
       { icon: "⚙️", label: "School Settings", href: "/admin/settings" },
       { icon: "📜", label: "System Audit Logs", href: "/admin/settings/audit-logs" },
       { icon: "📋", label: "System Policies", href: "/admin/settings/policies" },
@@ -300,7 +300,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const assignedPermissions = user?.permissionGroup?.permissions ?? [];
   const currentModule = staffModuleForPath(pathname);
   const isAllowedCurrentPage = isErpAdmin || pathname === "/admin" ||
-    (pathname === "/admin/users" ? isErpAdmin : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read")));
+    (pathname.startsWith("/admin/users") ? isErpAdmin : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read")));
 
   const sidebarItems: SidebarItem[] = useMemo(() => {
     // 1. Top-Level Overview / Dashboard

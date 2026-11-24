@@ -25,6 +25,7 @@ import { incrementFailedLogins, resetFailedLogins, getFailedLogins } from "../li
 import { enqueueNotification } from "../jobs/queue";
 import { getAuthPrisma } from "../lib/authPrisma";
 import { mailService } from "../services/mail.service";
+import { requiresAdminAssistedPasswordReset } from "../lib/role-permissions";
 import { accountLockoutsTotal, wrongPortalDenialsTotal } from "../middleware/metrics";
 
 const router = Router();
@@ -103,7 +104,7 @@ export async function issueTokenPair(
   let sessionId = crypto.randomUUID() as string;
 
   const existingSession = await authDb.userSession.findFirst({
-    where: { userId: user.id, deviceFingerprint }
+    where: { userId: user.id, deviceFingerprint, isActive: true, expiresAt: { gt: new Date() } }
   });
   
   if (existingSession) {
@@ -1063,11 +1064,19 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
     // Update password and clear mustChangePassword flag
     await prisma.user.update({
       where: { id: user.id },
-      data: { 
+      data: {
         passwordHash: hashedNew,
         mustChangePassword: false,
-        passwordChangedAt: new Date()
-      }
+        passwordChangedAt: new Date(),
+      },
+    });
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id, isRevoked: false },
+      data: { revokedAt: new Date(), isRevoked: true },
+    });
+    await prisma.userSession.updateMany({
+      where: { userId: user.id, isActive: true },
+      data: { isActive: false },
     });
 
     // Invalidate current session's JTI in Redis (force re-login)
@@ -1109,7 +1118,7 @@ router.post("/forgot-password", async (req: any, res: Response) => {
 
     const authDb = getAuthPrisma();
     const user = await authDb.user.findUnique({ where: { email } });
-    if (user && user.schoolId && user.isActive && !user.permissionGroupId) {
+    if (user && user.schoolId && user.isActive && !requiresAdminAssistedPasswordReset(user.role, user.permissionGroupId)) {
       const schoolId = user.schoolId;
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -1123,7 +1132,9 @@ router.post("/forgot-password", async (req: any, res: Response) => {
         await tx.passwordSetupToken.create({
           data: { schoolId, userId: user.id, tokenHash, expiresAt, createdBy: "SELF_SERVICE" },
         });
-        await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+        await tx.user.update({ where: { id: user.id }, data: { mustChangePassword: true, passwordChangedAt: new Date() } });
+        await tx.userSession.updateMany({ where: { userId: user.id, isActive: true }, data: { isActive: false } });
+        await tx.refreshToken.updateMany({ where: { userId: user.id, isRevoked: false }, data: { revokedAt: new Date(), isRevoked: true } });
       });
 
       const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
@@ -1188,8 +1199,8 @@ router.post("/set-password", async (req: any, res: Response) => {
         where: { id: record.id },
         data: { usedAt: new Date() },
       });
-      await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      await prisma.userSession.updateMany({ where: { userId: user.id }, data: { isActive: false } });
+      await prisma.refreshToken.updateMany({ where: { userId: user.id, isRevoked: false }, data: { revokedAt: new Date(), isRevoked: true } });
+      await prisma.userSession.updateMany({ where: { userId: user.id, isActive: true }, data: { isActive: false } });
     }).catch((e: any) => {
       if (e?.message === "INVALID_TOKEN") {
         res.status(400).json({ success: false, error: "Invalid token" });

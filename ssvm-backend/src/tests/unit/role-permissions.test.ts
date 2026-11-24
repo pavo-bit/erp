@@ -18,6 +18,15 @@ describe("Staff role permission contract", () => {
     expect(normalizeStaffPermissions("admissions.read")).toBeNull();
   });
 
+  it("requires ERP Admin assisted recovery for dashboard staff roles", async () => {
+    const { requiresAdminAssistedPasswordReset } = await import("../../lib/role-permissions");
+    expect(requiresAdminAssistedPasswordReset("ADMISSION_MANAGER")).toBe(true);
+    expect(requiresAdminAssistedPasswordReset("HR")).toBe(true);
+    expect(requiresAdminAssistedPasswordReset("CUSTOM_STAFF", "group-1")).toBe(true);
+    expect(requiresAdminAssistedPasswordReset("PARENT")).toBe(false);
+    expect(requiresAdminAssistedPasswordReset("STUDENT")).toBe(false);
+  });
+
   it("maps dashboard API routes to module and action permissions", () => {
     expect(permissionForRequest("/api/v1/admissions", "GET")).toBe("admissions.read");
     expect(permissionForRequest("/api/v1/admissions", "POST")).toBe("admissions.create");
@@ -28,6 +37,8 @@ describe("Staff role permission contract", () => {
     expect(permissionForRequest("/api/v1/admin/ledger/accounts", "GET")).toBe("finance.read");
     expect(permissionForRequest("/api/v1/admin/vendors", "GET")).toBe("inventory.read");
     expect(permissionForRequest("/api/v1/certificates", "GET")).toBe("documents.read");
+    expect(permissionForRequest("/api/v1/reception/visitors", "POST")).toBe("reception.create");
+    expect(permissionForRequest("/api/v1/admin/discipline", "GET")).toBe("discipline.read");
     expect(permissionForRequest("/api/v1/finance/reconcile/approve", "POST")).toBe("finance.approve");
     expect(permissionForRequest("/api/v1/hr/leaves", "GET")).toBeNull();
   });
