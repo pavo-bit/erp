@@ -65,13 +65,20 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
     const latestMark = await prisma.studentMark.findFirst({
       where: {
         studentId: sid,
-        examSubject: { exam: { schoolId, isPublished: true, isArchived: false } },
+        examSubject: {
+          exam: { schoolId: schoolId ?? undefined, isPublished: true, isArchived: false },
+        },
       },
-      include: { examSubject: { include: { exam: { select: { name: true } } } } },
       orderBy: { createdAt: "desc" },
     });
+    const latestExamSubject = latestMark
+      ? await prisma.examSubject.findUnique({
+          where: { id: latestMark.examSubjectId },
+          select: { exam: { select: { name: true } } },
+        })
+      : null;
     const latestResult = latestMark
-      ? { score: latestMark.marksObtained, examTitle: latestMark.examSubject?.exam?.name ?? null }
+      ? { score: latestMark.marksObtained, examTitle: latestExamSubject?.exam.name ?? null }
       : null;
 
     const recentAttendances = await prisma.attendance.findMany({
