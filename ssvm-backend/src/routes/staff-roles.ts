@@ -56,7 +56,7 @@ async function audit(schoolId: string, actorId: string, action: string, roleId: 
       action,
       entity: "PERMISSION_GROUP",
       entityId: roleId,
-      details: details as any,
+      details: JSON.stringify(details) ?? null,
       ipAddress: req.ip || "Unknown",
     },
   });
