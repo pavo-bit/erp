@@ -36,7 +36,7 @@ describe("Staff role permission contract", () => {
       "Asset Manager Staff",
     ]);
     expect(Object.keys(STAFF_PERMISSION_MODULES)).not.toContain("hr");
-    expect(STAFF_ROLE_TEMPLATES.some((role) => role.roleKey === "HR")).toBe(false);
+    expect(STAFF_ROLE_TEMPLATES.map((role) => String(role.roleKey))).not.toContain("HR");
     const assetStaff = STAFF_ROLE_TEMPLATES.find((role) => role.roleKey === "CUSTOM_ASSET_MANAGER_STAFF");
     expect(assetStaff?.name).toBe("Asset Manager Staff");
     expect(assetStaff?.permissions).toContain("inventory.create");
