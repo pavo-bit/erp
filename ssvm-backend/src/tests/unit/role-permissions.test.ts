@@ -20,24 +20,23 @@ describe("Staff role permission contract", () => {
     expect(normalizeStaffPermissions("admissions.read")).toBeNull();
   });
 
-  it("provides least-privilege Admission Staff and Asset Manager Staff templates without an HR module", () => {
+  it("provides the requested staff templates without adding HR or extra staff roles", () => {
     const admissionStaff = STAFF_ROLE_TEMPLATES.find((role) => role.roleKey === "CUSTOM_ADMISSION_STAFF");
-    const assetStaff = STAFF_ROLE_TEMPLATES.find((role) => role.roleKey === "CUSTOM_ASSET_MANAGER_STAFF");
-
     expect(admissionStaff?.name).toBe("Admission Staff");
     expect(admissionStaff?.permissions).toContain("admissions.create");
     expect(admissionStaff?.permissions).toContain("documents.create");
     expect(admissionStaff?.permissions).not.toContain("admissions.approve");
     expect(normalizeStaffPermissions(admissionStaff?.permissions)).not.toBeNull();
 
-    expect(assetStaff?.name).toBe("Asset Manager Staff");
-    expect(assetStaff?.permissions).toContain("inventory.create");
-    expect(assetStaff?.permissions).toContain("documents.create");
-    expect(assetStaff?.permissions).not.toContain("inventory.approve");
-    expect(normalizeStaffPermissions(assetStaff?.permissions)).not.toBeNull();
-
+    expect(STAFF_ROLE_TEMPLATES.map((role) => role.name)).toEqual([
+      "Admission Manager",
+      "Admission Staff",
+      "Librarian",
+      "Asset Manager",
+    ]);
     expect(Object.keys(STAFF_PERMISSION_MODULES)).not.toContain("hr");
     expect(STAFF_ROLE_TEMPLATES.some((role) => role.roleKey === "HR")).toBe(false);
+    expect(STAFF_ROLE_TEMPLATES.some((role) => role.name === "Asset Manager Staff")).toBe(false);
   });
 
   it("requires ERP Admin assisted recovery for dashboard staff roles", async () => {

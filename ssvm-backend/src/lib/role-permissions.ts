@@ -64,15 +64,6 @@ export const STAFF_ROLE_TEMPLATES = [
       "documents.read", "documents.create", "reports.read",
     ],
   },
-  {
-    roleKey: "CUSTOM_ASSET_MANAGER_STAFF",
-    name: "Asset Manager Staff",
-    description: "Asset and inventory entry, updates, and supporting documentation.",
-    permissions: [
-      "inventory.read", "inventory.create", "inventory.update",
-      "documents.read", "documents.create",
-    ],
-  },
 ] as const;
 
 export const ADMIN_ASSISTED_PASSWORD_RESET_ROLES = [
