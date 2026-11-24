@@ -63,7 +63,20 @@ router.get("/me/fees", async (req: AuthRequest, res: Response) => {
         schoolId
       },
       include: {
-        student: { select: { id: true, name: true, admissionNo: true } }
+        student: { select: { id: true, name: true, admissionNo: true } },
+        transactions: {
+          where: { schoolId, status: "SUCCESS", deletedAt: null },
+          orderBy: { paidAt: "desc" },
+          select: {
+            id: true,
+            amountPaid: true,
+            gateway: true,
+            status: true,
+            paidAt: true,
+            receiptNo: true,
+            createdAt: true,
+          },
+        },
       },
       orderBy: { dueDate: "asc" }
     });

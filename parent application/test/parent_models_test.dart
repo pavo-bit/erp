@@ -30,7 +30,18 @@ void main() {
         'amount': 1500,
         'remainingAmount': 500,
         'status': 'PARTIAL',
+        'amountPaid': 1000,
         'dueDate': '2026-12-10T00:00:00.000Z',
+        'transactions': [
+          {
+            'id': 'payment-001',
+            'amountPaid': 1000,
+            'gateway': 'RAZORPAY',
+            'status': 'SUCCESS',
+            'paidAt': '2026-11-20T10:30:00.000Z',
+            'receiptNo': 'REC-2026-000123',
+          },
+        ],
         'student': {
           'id': 'student-001',
           'name': 'Aarav Sharma',
@@ -41,8 +52,13 @@ void main() {
       expect(invoice.studentId, 'student-001');
       expect(invoice.studentName, 'Aarav Sharma');
       expect(invoice.amount, 1500);
+      expect(invoice.amountPaid, 1000);
       expect(invoice.remainingAmount, 500);
       expect(invoice.status, 'PARTIAL');
+      expect(invoice.payments, hasLength(1));
+      expect(invoice.payments.single.receiptNo, 'REC-2026-000123');
+      expect(invoice.payments.single.amountPaid, 1000);
+      expect(invoice.payments.single.gateway, 'RAZORPAY');
       expect(invoice.dueDate, DateTime.parse('2026-12-10T00:00:00.000Z'));
     });
 

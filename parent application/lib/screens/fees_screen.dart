@@ -49,7 +49,11 @@ class _FeesScreenState extends State<FeesScreen> {
           fee.studentId == student.id).toList();
         final pending = invoices.where((fee) => !['PAID', 'CANCELLED'].contains(fee.status)).toList();
         final outstanding = pending.fold<double>(0, (sum, fee) => sum + fee.remainingAmount);
-        final paid = invoices.where((fee) => fee.status == 'PAID').fold<double>(0, (sum, fee) => sum + fee.amount);
+        final paid = invoices.fold<double>(0, (sum, fee) {
+          final transactionTotal = fee.payments.fold<double>(
+            0, (transactionSum, payment) => transactionSum + payment.amountPaid);
+          return sum + (fee.payments.isNotEmpty ? transactionTotal : fee.amountPaid);
+        });
         return ListView(padding: const EdgeInsets.all(18), children: [
           const Text('Fees & payments', style: TextStyle(fontSize: 23, color: AppTheme.forestDeep, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
@@ -93,12 +97,54 @@ class _FeesScreenState extends State<FeesScreen> {
                   if (fee.remainingAmount > 0) Text('₹${fee.remainingAmount.toStringAsFixed(2)} due',
                     style: const TextStyle(color: AppTheme.amber, fontSize: 10, fontWeight: FontWeight.w800)),
                 ]),
+                if (fee.amountPaid > 0) ...[
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    const Icon(Icons.check_circle_outline_rounded, size: 14, color: AppTheme.green),
+                    const SizedBox(width: 5),
+                    Expanded(child: Text('Paid so far: ₹${fee.amountPaid.toStringAsFixed(2)}',
+                      style: const TextStyle(color: AppTheme.green, fontSize: 10, fontWeight: FontWeight.w700))),
+                    if (fee.receiptNumber != null && fee.receiptNumber!.isNotEmpty)
+                      Text('Receipt ${fee.receiptNumber}',
+                        style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 9, fontWeight: FontWeight.w700)),
+                  ]),
+                ],
+                if (fee.payments.isNotEmpty) ...[
+                  const Divider(height: 22),
+                  Row(children: [
+                    const Expanded(child: Text('Successful payments',
+                      style: TextStyle(color: AppTheme.ink, fontSize: 11, fontWeight: FontWeight.w800))),
+                    StatusPill('${fee.payments.length} record(s)',
+                      color: AppTheme.green, background: AppTheme.greenSoft),
+                  ]),
+                  const SizedBox(height: 8),
+                  ...fee.payments.map((payment) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(children: [
+                      const Icon(Icons.receipt_long_outlined, color: AppTheme.green, size: 17),
+                      const SizedBox(width: 8),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(payment.receiptNo == null || payment.receiptNo!.isEmpty
+                            ? 'Payment confirmed'
+                            : 'Receipt ${payment.receiptNo}',
+                          style: const TextStyle(color: AppTheme.ink, fontSize: 10, fontWeight: FontWeight.w800)),
+                        Text([
+                          payment.gateway,
+                          if (payment.paidAt != null) DateFormat('d MMM yyyy, h:mm a').format(payment.paidAt!),
+                        ].join(' · '),
+                          style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 9)),
+                      ])),
+                      Text('₹${payment.amountPaid.toStringAsFixed(2)}',
+                        style: const TextStyle(color: AppTheme.green, fontSize: 11, fontWeight: FontWeight.w900)),
+                    ]),
+                  )),
+                ],
               ])));
             }),
           const SizedBox(height: 12),
           ParentCard(color: AppTheme.blueSoft, child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.info_outline_rounded, color: AppTheme.blue, size: 18), SizedBox(width: 10),
-            Expanded(child: Text('This screen shows the guardian fee ledger. The approved Android payment-channel policy is still an open ERP decision, so payments are not initiated from this app yet.',
+            Expanded(child: Text('This screen shows guardian invoices, successful payment history and receipt references from the ERP ledger. Receipt references are displayed as records; the backend does not currently expose a parent-safe PDF download. The approved Android payment-channel policy is still open, so payments are not initiated from this app yet.',
               style: TextStyle(color: AppTheme.secondaryInk, fontSize: 11, height: 1.45))),
           ])),
         ]);
