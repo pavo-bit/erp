@@ -65,8 +65,10 @@ class _AppBootstrapState extends State<AppBootstrap> {
         await StorageService.saveUser(restored.toJson());
         if (restored.students.isNotEmpty) {
           final savedId = await StorageService.getSelectedStudentId();
-          final matching = restored.students.where((child) => child.id == savedId).toList();
-          selected = matching.isNotEmpty ? matching.first : restored.students.first;
+          if (savedId != null && savedId != 'ALL') {
+            final matching = restored.students.where((child) => child.id == savedId).toList();
+            selected = matching.isEmpty ? null : matching.first;
+          }
         }
       }
     } catch (_) {
@@ -89,9 +91,13 @@ class _AppBootstrapState extends State<AppBootstrap> {
     StudentModel? selected;
     if (user.students.isNotEmpty) {
       final savedId = await StorageService.getSelectedStudentId();
-      final matching = user.students.where((child) => child.id == savedId).toList();
-      selected = matching.isNotEmpty ? matching.first : user.students.first;
-      await StorageService.saveSelectedStudentId(selected.id);
+      if (savedId != null && savedId != 'ALL') {
+        final matching = user.students.where((child) => child.id == savedId).toList();
+        selected = matching.isEmpty ? null : matching.first;
+      } else {
+        selected = null; // Family-wide overview is the default context.
+      }
+      await StorageService.saveSelectedStudentId(selected?.id ?? 'ALL');
     }
     if (!mounted) return;
     setState(() {
@@ -111,9 +117,9 @@ class _AppBootstrapState extends State<AppBootstrap> {
     });
   }
 
-  void _selectStudent(StudentModel student) {
+  void _selectStudent(StudentModel? student) {
     setState(() => _selectedStudent = student);
-    StorageService.saveSelectedStudentId(student.id);
+    StorageService.saveSelectedStudentId(student?.id ?? 'ALL');
   }
 
   @override

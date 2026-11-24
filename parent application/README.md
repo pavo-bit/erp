@@ -16,7 +16,7 @@ Official Flutter companion application for SSVM ERP parents and guardians.
 - Authenticator TOTP/recovery-code verification when account MFA is enabled.
 - Secure session restoration using Android encrypted storage.
 - Family selector for verified linked children.
-- Home Personal Board, Favourite Menu, dashboard actions and published school updates.
+- Family-wide home overview across all verified children, per-child summary cards, an All children / selected-child context switch, Personal Board, Favourite Menu, dashboard actions and published school updates.
 - Attendance calendar, guardian fee ledger, homework, published results, timetable, notices, transport, behaviour, private messaging, profile/settings and secure sign-out.
 - Loading, error and honest empty states rather than fabricated school records.
 
@@ -59,6 +59,7 @@ Mobile login is registered mobile number + password. When account MFA is enabled
 - Fee balances and invoices are visible from the guardian fee ledger. Direct in-app payment is disabled until the ERP owner approves the Android payment-channel policy; this app does not invent a second payment flow.
 - Parent leave submission is not an authorised backend workflow yet. The attendance screen explains the school-office route.
 - Live bus location is not presented unless the allocated vehicle has actual GPS telemetry.
+- Hostel allocation/details are not connected yet: this backend repository currently exposes no verified parent-facing hostel allocation endpoint.
 - Messaging can be read where the parent is a thread participant; message sending is not enabled in this first mobile release.
 
 ## Local verification

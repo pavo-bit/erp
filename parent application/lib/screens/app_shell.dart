@@ -11,7 +11,7 @@ import 'service_screens.dart';
 class ParentAppShell extends StatefulWidget {
   final ParentUser user;
   final StudentModel? selectedStudent;
-  final ValueChanged<StudentModel> onStudentChanged;
+  final ValueChanged<StudentModel?> onStudentChanged;
   final Future<void> Function() onLogout;
   const ParentAppShell({super.key, required this.user, required this.selectedStudent, required this.onStudentChanged, required this.onLogout});
   @override
@@ -22,11 +22,54 @@ class _ParentAppShellState extends State<ParentAppShell> {
   int _index = 0;
   void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   void _openProfile() => _open(ProfileSettingsScreen(user: widget.user, onLogout: widget.onLogout));
-  void _openAcademics() { if (widget.selectedStudent != null) _open(AcademicsScreen(student: widget.selectedStudent!)); }
+
+  Future<void> _runForChild(void Function(StudentModel child) openPage) async {
+    final current = widget.selectedStudent;
+    if (current != null) {
+      openPage(current);
+      return;
+    }
+    if (widget.user.students.isEmpty) return;
+    final chosen = await showModalBottomSheet<StudentModel>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppTheme.ivory,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+          children: [
+            const Text('Choose a child', style: TextStyle(
+              color: AppTheme.forestDeep, fontSize: 19, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            const Text('Select whose school information you want to open.',
+              style: TextStyle(color: AppTheme.secondaryInk, fontSize: 11)),
+            const SizedBox(height: 12),
+            ...widget.user.students.map((child) => ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              leading: CircleAvatar(backgroundColor: AppTheme.sage,
+                child: Text(child.fullName.isEmpty ? '?' : child.fullName[0].toUpperCase(),
+                  style: const TextStyle(color: AppTheme.forest, fontWeight: FontWeight.w900))),
+              title: Text(child.fullName, style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink)),
+              subtitle: Text(child.classLabel),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(sheetContext).pop(child),
+            )),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) {
+      widget.onStudentChanged(chosen);
+      openPage(chosen);
+    }
+  }
+
+  void _openAcademics() => _runForChild((child) => _open(AcademicsScreen(student: child)));
   void _openNotices() => _open(const NoticesScreen());
-  void _openTransport() { if (widget.selectedStudent != null) _open(TransportScreen(student: widget.selectedStudent!)); }
+  void _openTransport() => _runForChild((child) => _open(TransportScreen(student: child)));
   void _openMessaging() => _open(const MessagesScreen());
-  void _openBehaviour() { if (widget.selectedStudent != null) _open(BehaviourScreen(student: widget.selectedStudent!)); }
+  void _openBehaviour() => _runForChild((child) => _open(BehaviourScreen(student: child)));
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +107,12 @@ class _ParentAppShellState extends State<ParentAppShell> {
         ChildrenScreen(user: widget.user, selectedStudent: student,
           onStudentChanged: widget.onStudentChanged, onOpenProfile: _openProfile),
         student == null
-          ? const EmptyState(icon: Icons.school_outlined, title: 'No linked child', message: 'Contact the school office to verify your guardian account.')
+          ? (widget.user.students.isEmpty
+              ? const EmptyState(icon: Icons.school_outlined, title: 'No linked child', message: 'Contact the school office to verify your guardian account.')
+              : AttendanceChildPicker(children: widget.user.students, onSelected: (child) {
+                  widget.onStudentChanged(child);
+                  setState(() => _index = 2);
+                }))
           : AttendanceScreen(student: student),
         FeesScreen(selectedStudent: student),
         MoreScreen(selectedStudent: student, onOpenAcademics: _openAcademics,
@@ -93,7 +141,7 @@ class _ParentAppShellState extends State<ParentAppShell> {
 
 class HomeScreen extends StatefulWidget {
   final ParentUser user; final StudentModel? selectedStudent;
-  final ValueChanged<StudentModel> onStudentChanged;
+  final ValueChanged<StudentModel?> onStudentChanged;
   final VoidCallback onOpenAttendance, onOpenFees, onOpenAcademics, onOpenNotices, onOpenTransport, onOpenMessaging;
   const HomeScreen({super.key, required this.user, required this.selectedStudent, required this.onStudentChanged,
     required this.onOpenAttendance, required this.onOpenFees, required this.onOpenAcademics,
@@ -104,6 +152,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   Future<Map<String, dynamic>>? _summary;
+  Future<List<_FamilyChildSummary>>? _familySummaries;
   Future<dynamic>? _notices;
   @override
   void initState() { super.initState(); _load(); }
@@ -117,8 +166,128 @@ class _HomeScreenState extends State<HomeScreen> {
     final id = widget.selectedStudent?.id;
     _summary = id == null ? null : ApiService.get('/parent/children/$id/summary')
       .then((value) => Map<String, dynamic>.from(value as Map));
+    _familySummaries = id == null && widget.user.students.isNotEmpty
+        ? Future.wait(widget.user.students.map(_loadChildSummary))
+        : null;
     _notices = ApiService.get('/notices', queryParameters: {'limit': 4});
   }
+
+  Future<_FamilyChildSummary> _loadChildSummary(StudentModel child) async {
+    try {
+      final value = await ApiService.get('/parent/children/${child.id}/summary');
+      return _FamilyChildSummary(child, Map<String, dynamic>.from(value as Map));
+    } catch (error) {
+      return _FamilyChildSummary(
+        child,
+        null,
+        error is ApiException ? error.message : 'This child’s overview is temporarily unavailable.',
+      );
+    }
+  }
+
+  Widget _buildFamilyOverview() => FutureBuilder<List<_FamilyChildSummary>>(
+    future: _familySummaries,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const LoadingState();
+      if (snapshot.hasError) return ErrorState(
+        message: 'Your family overview could not be loaded.',
+        onRetry: () => setState(_load),
+      );
+      final children = snapshot.data ?? const <_FamilyChildSummary>[];
+      final available = children.where((item) => item.summary != null).toList();
+      final totalDue = available.fold<double>(0, (sum, item) =>
+        sum + (double.tryParse((item.summary!['pendingFees'] ?? '0').toString()) ?? 0));
+      final pendingAssignments = available.fold<int>(0, (sum, item) =>
+        sum + ((item.summary!['pendingAssignmentsCount'] as num?)?.toInt() ?? 0));
+      final attendanceRates = available
+        .map((item) => (item.summary!['attendanceRate'] as num?)?.toDouble())
+        .whereType<double>().toList();
+      final familyAttendance = attendanceRates.isEmpty
+        ? null
+        : attendanceRates.reduce((a, b) => a + b) / attendanceRates.length;
+      final unavailableCount = children.length - available.length;
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionHeading('Family overview'),
+        ParentCard(color: totalDue > 0 ? AppTheme.amberSoft : AppTheme.greenSoft,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(totalDue > 0 ? 'TOTAL FAMILY FEE BALANCE' : 'FAMILY FEE BALANCE',
+              style: TextStyle(color: totalDue > 0 ? AppTheme.amber : AppTheme.green,
+                fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            Text('₹${totalDue.toStringAsFixed(2)}',
+              style: const TextStyle(color: AppTheme.ink, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -1)),
+            const SizedBox(height: 3),
+            Text('${widget.user.students.length} linked child(ren) · $pendingAssignments assignment(s) to review',
+              style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10)),
+          ])),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: _MetricCard(
+            icon: Icons.calendar_month_outlined, title: 'Attendance',
+            value: familyAttendance == null ? '—' : '${familyAttendance.toStringAsFixed(0)}%',
+            subtitle: 'Average of available child summaries',
+            tint: AppTheme.greenSoft, iconColor: AppTheme.green, onTap: widget.onOpenAttendance)),
+          const SizedBox(width: 11),
+          Expanded(child: _MetricCard(
+            icon: Icons.account_balance_wallet_outlined, title: 'Family dues',
+            value: '₹${totalDue.toStringAsFixed(0)}',
+            subtitle: totalDue > 0 ? 'Outstanding' : 'No dues reported',
+            tint: AppTheme.amberSoft, iconColor: AppTheme.amber, onTap: widget.onOpenFees)),
+        ]),
+        const SizedBox(height: 19),
+        const SectionHeading('Each child at a glance'),
+        ...children.map((item) {
+          final data = item.summary;
+          final due = data == null ? null : (double.tryParse((data['pendingFees'] ?? '0').toString()) ?? 0);
+          final rate = data == null ? null : (data['attendanceRate'] as num?)?.toDouble();
+          final assignments = data == null ? null : (data['pendingAssignmentsCount'] as num?)?.toInt() ?? 0;
+          return Padding(padding: const EdgeInsets.only(bottom: 10), child: ParentCard(
+            onTap: () => widget.onStudentChanged(item.student),
+            child: Row(children: [
+              CircleAvatar(radius: 23, backgroundColor: AppTheme.sage,
+                child: Text(item.student.fullName.isEmpty ? '?' : item.student.fullName[0].toUpperCase(),
+                  style: const TextStyle(color: AppTheme.forest, fontSize: 17, fontWeight: FontWeight.w900))),
+              const SizedBox(width: 11),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item.student.fullName, style: const TextStyle(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(item.student.classLabel, style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10)),
+                const SizedBox(height: 6),
+                if (data == null)
+                  Text(item.error ?? 'Summary unavailable', style: const TextStyle(color: AppTheme.coral, fontSize: 10))
+                else
+                  Text('Attendance ${rate == null ? '—' : '${rate.toStringAsFixed(0)}%'}  ·  Dues ₹${due!.toStringAsFixed(0)}  ·  $assignments assignment(s)',
+                    style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10)),
+              ])),
+              const Icon(Icons.chevron_right_rounded, color: AppTheme.mutedInk),
+            ]),
+          ));
+        }),
+        if (unavailableCount > 0) ...[
+          const SizedBox(height: 4),
+          Text('$unavailableCount child summary/summaries could not be loaded. Their figures are excluded from the family totals.',
+            style: const TextStyle(color: AppTheme.coral, fontSize: 10, height: 1.4)),
+        ],
+        const SizedBox(height: 18),
+        const SectionHeading('Personal Board', trailing: 'School services'),
+        GridView.count(
+          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 11, mainAxisSpacing: 11, childAspectRatio: 1.35,
+          children: [
+            ServiceTile(icon: Icons.auto_stories_outlined, title: 'Academics Details',
+              subtitle: 'Choose a child for homework, results & timetable', color: AppTheme.blue, tint: AppTheme.blueSoft, onTap: widget.onOpenAcademics),
+            ServiceTile(icon: Icons.campaign_outlined, title: 'News & Notice',
+              subtitle: 'Published school updates', color: AppTheme.green, tint: AppTheme.greenSoft, onTap: widget.onOpenNotices),
+            ServiceTile(icon: Icons.calendar_month_outlined, title: 'Attendance & Leave',
+              subtitle: 'Attendance for each child', color: AppTheme.lavender, tint: AppTheme.lavenderSoft, onTap: widget.onOpenAttendance),
+            ServiceTile(icon: Icons.receipt_long_outlined, title: 'Fees & Payment',
+              subtitle: 'Consolidated family ledger', color: AppTheme.amber, tint: AppTheme.amberSoft, onTap: widget.onOpenFees),
+          ],
+        ),
+      ]);
+    },
+  );
 
   List<Map<String, dynamic>> _items(dynamic value) {
     var raw = value;
@@ -134,7 +303,11 @@ class _HomeScreenState extends State<HomeScreen> {
       color: AppTheme.forest,
       onRefresh: () async {
         setState(_load);
-        await Future.wait([_summary ?? Future.value(<String, dynamic>{}), _notices ?? Future.value([])]);
+        await Future.wait([
+          _summary ?? Future.value(<String, dynamic>{}),
+          _familySummaries ?? Future.value(<_FamilyChildSummary>[]),
+          _notices ?? Future.value([]),
+        ]);
       },
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 10, 18, 28), children: [
         Text('Good day, ${widget.user.name.split(' ').first}.',
@@ -144,9 +317,11 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 20),
         _FamilySelector(user: widget.user, selected: child, onChanged: widget.onStudentChanged),
         const SizedBox(height: 20),
-        if (child == null)
+        if (child == null && widget.user.students.isEmpty)
           const EmptyState(icon: Icons.family_restroom, title: 'No child linked yet',
             message: 'Your parent account is not linked to a child. Please contact the school office.')
+        else if (child == null)
+          _buildFamilyOverview()
         else
           FutureBuilder<Map<String, dynamic>>(
             future: _summary,
@@ -251,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _FamilySelector extends StatelessWidget {
-  final ParentUser user; final StudentModel? selected; final ValueChanged<StudentModel> onChanged;
+  final ParentUser user; final StudentModel? selected; final ValueChanged<StudentModel?> onChanged;
   const _FamilySelector({required this.user, required this.selected, required this.onChanged});
   @override
   Widget build(BuildContext context) => ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -264,7 +439,20 @@ class _FamilySelector extends StatelessWidget {
     if (user.students.isEmpty)
       const Text('No verified child relationship is linked to this account.', style: TextStyle(color: AppTheme.secondaryInk, fontSize: 11))
     else
-      Wrap(spacing: 8, runSpacing: 8, children: user.students.map((child) {
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        ChoiceChip(
+          selected: selected == null,
+          onSelected: (_) => onChanged(null),
+          avatar: const CircleAvatar(radius: 12, backgroundColor: Colors.white,
+            child: Icon(Icons.family_restroom_rounded, color: AppTheme.forest, size: 14)),
+          label: Text('All children', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+            color: selected == null ? Colors.white : AppTheme.ink)),
+          selectedColor: AppTheme.forest,
+          backgroundColor: AppTheme.ivory,
+          side: BorderSide(color: selected == null ? AppTheme.forest : AppTheme.border),
+          showCheckmark: false,
+        ),
+        ...user.students.map((child) {
         final active = child.id == selected?.id;
         return ChoiceChip(
           selected: active, onSelected: (_) => onChanged(child),
@@ -275,7 +463,8 @@ class _FamilySelector extends StatelessWidget {
           selectedColor: AppTheme.forest, backgroundColor: AppTheme.ivory,
           side: BorderSide(color: active ? AppTheme.forest : AppTheme.border), showCheckmark: false,
         );
-      }).toList()),
+      }).toList(),
+      ]),
     if (selected != null) ...[
       const SizedBox(height: 10),
       Text('${selected!.classLabel}  ·  Roll ${selected!.rollNumber.isEmpty ? "—" : selected!.rollNumber}',
@@ -333,7 +522,7 @@ class _ActionLine extends StatelessWidget {
 
 class ChildrenScreen extends StatelessWidget {
   final ParentUser user; final StudentModel? selectedStudent;
-  final ValueChanged<StudentModel> onStudentChanged; final VoidCallback onOpenProfile;
+  final ValueChanged<StudentModel?> onStudentChanged; final VoidCallback onOpenProfile;
   const ChildrenScreen({super.key, required this.user, required this.selectedStudent, required this.onStudentChanged, required this.onOpenProfile});
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
@@ -343,7 +532,24 @@ class ChildrenScreen extends StatelessWidget {
     const SizedBox(height: 18),
     if (user.students.isEmpty)
       const EmptyState(icon: Icons.people_outline, title: 'No children linked', message: 'Ask the school office to verify your guardian relationship.')
-    else
+    else ...[
+      ParentCard(
+        color: selectedStudent == null ? AppTheme.greenSoft : Colors.white,
+        onTap: () => onStudentChanged(null),
+        child: Row(children: [
+          const CircleAvatar(radius: 24, backgroundColor: AppTheme.sage,
+            child: Icon(Icons.family_restroom_rounded, color: AppTheme.forest)),
+          const SizedBox(width: 12),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('All children', style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.w900, fontSize: 13)),
+            SizedBox(height: 3),
+            Text('Family-wide overview and consolidated fees', style: TextStyle(color: AppTheme.secondaryInk, fontSize: 10)),
+          ])),
+          Icon(selectedStudent == null ? Icons.check_circle_rounded : Icons.circle_outlined,
+            color: selectedStudent == null ? AppTheme.green : AppTheme.mutedInk),
+        ]),
+      ),
+      const SizedBox(height: 12),
       ...user.students.map((child) => Padding(padding: const EdgeInsets.only(bottom: 12),
         child: ParentCard(color: child.id == selectedStudent?.id ? AppTheme.greenSoft : Colors.white,
           onTap: () => onStudentChanged(child),
@@ -365,6 +571,7 @@ class ChildrenScreen extends StatelessWidget {
           ]),
         ),
       )),
+    ],
     const SizedBox(height: 10),
     const ParentCard(child: Row(children: [
       Icon(Icons.verified_user_outlined, color: AppTheme.green), SizedBox(width: 10),
@@ -374,6 +581,42 @@ class ChildrenScreen extends StatelessWidget {
     const SizedBox(height: 18),
     OutlinedButton.icon(onPressed: onOpenProfile, icon: const Icon(Icons.person_outline), label: const Text('Parent account & family settings')),
   ]);
+}
+
+class AttendanceChildPicker extends StatelessWidget {
+  final List<StudentModel> children;
+  final ValueChanged<StudentModel> onSelected;
+  const AttendanceChildPicker({super.key, required this.children, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Attendance by child', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: AppTheme.forestDeep)),
+    const SizedBox(height: 6),
+    const Text('Choose which child’s monthly attendance calendar to open.',
+      style: TextStyle(color: AppTheme.secondaryInk, fontSize: 12)),
+    const SizedBox(height: 18),
+    ...children.map((child) => Padding(padding: const EdgeInsets.only(bottom: 10), child: ParentCard(
+      onTap: () => onSelected(child),
+      child: Row(children: [
+        CircleAvatar(backgroundColor: AppTheme.sage,
+          child: Text(child.fullName.isEmpty ? '?' : child.fullName[0].toUpperCase(),
+            style: const TextStyle(color: AppTheme.forest, fontWeight: FontWeight.w900))),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(child.fullName, style: const TextStyle(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w800)),
+          Text(child.classLabel, style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10)),
+        ])),
+        const Icon(Icons.chevron_right_rounded, color: AppTheme.mutedInk),
+      ]),
+    ))),
+  ]);
+}
+
+class _FamilyChildSummary {
+  final StudentModel student;
+  final Map<String, dynamic>? summary;
+  final String? error;
+  const _FamilyChildSummary(this.student, this.summary, [this.error]);
 }
 
 class MoreScreen extends StatelessWidget {
@@ -392,10 +635,12 @@ class MoreScreen extends StatelessWidget {
       tint: AppTheme.blueSoft, color: AppTheme.blue, onTap: onOpenAcademics),
     _MoreRow(icon: Icons.campaign_outlined, title: 'News & Notices', description: 'Official school circulars and announcements',
       tint: AppTheme.greenSoft, color: AppTheme.green, onTap: onOpenNotices),
-    _MoreRow(icon: Icons.directions_bus_outlined, title: 'Transport', description: 'Assigned route, stop and vehicle details',
-      tint: AppTheme.amberSoft, color: AppTheme.amber, onTap: selectedStudent == null ? null : onOpenTransport),
-    _MoreRow(icon: Icons.favorite_border_rounded, title: 'Behaviour & Wellbeing', description: 'School behaviour records for your child',
-      tint: AppTheme.coralSoft, color: AppTheme.coral, onTap: selectedStudent == null ? null : onOpenBehaviour),
+    _MoreRow(icon: Icons.directions_bus_outlined, title: 'Transport',
+      description: selectedStudent == null ? 'Choose a child to view the assigned route and bus details' : 'Assigned route, stop and vehicle details',
+      tint: AppTheme.amberSoft, color: AppTheme.amber, onTap: onOpenTransport),
+    _MoreRow(icon: Icons.favorite_border_rounded, title: 'Behaviour & Wellbeing',
+      description: selectedStudent == null ? 'Choose a child to view school behaviour records' : 'School behaviour records for your child',
+      tint: AppTheme.coralSoft, color: AppTheme.coral, onTap: onOpenBehaviour),
     _MoreRow(icon: Icons.forum_outlined, title: 'Private Messaging', description: 'Conversations where you are a participant',
       tint: AppTheme.lavenderSoft, color: AppTheme.lavender, onTap: onOpenMessaging),
     const SizedBox(height: 18),
