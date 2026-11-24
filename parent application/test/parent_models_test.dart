@@ -62,6 +62,73 @@ void main() {
       expect(invoice.dueDate, DateTime.parse('2026-12-10T00:00:00.000Z'));
     });
 
+    test('FeeInvoice uses invoice-specific counter allocations without double-counting', () {
+      final invoice = FeeInvoice.fromJson({
+        'id': 'invoice-shared',
+        'studentId': 'student-001',
+        'amount': 2000,
+        'amountPaid': 1500,
+        'remainingAmount': 500,
+        'status': 'PARTIAL',
+        'transactions': [
+          {
+            'id': 'cash-transaction',
+            'amountPaid': 1500,
+            'gateway': 'CASH',
+            'status': 'SUCCESS',
+            'paidAt': '2026-11-20T10:30:00.000Z',
+            'receiptNo': 'REC-2026-000123',
+          },
+          {
+            'id': 'online-transaction',
+            'amountPaid': 1000,
+            'gateway': 'RAZORPAY',
+            'status': 'SUCCESS',
+            'paidAt': '2026-11-21T10:30:00.000Z',
+            'receiptNo': 'REC-2026-000124',
+          },
+          {
+            'id': 'cancelled-transaction',
+            'amountPaid': 300,
+            'gateway': 'CASH',
+            'status': 'SUCCESS',
+            'receiptNo': 'REC-2026-000125',
+          },
+        ],
+        'allocations': [
+          {
+            'id': 'allocation-cash',
+            'paymentTransactionId': 'cash-transaction',
+            'allocatedAmount': 500,
+            'receipt': {
+              'receiptNo': 'REC-2026-000123',
+              'paymentMethod': 'CASH',
+              'paidAt': '2026-11-20T10:30:00.000Z',
+              'status': 'COMPLETED',
+              'isCancelled': false,
+            },
+          },
+          {
+            'id': 'allocation-cancelled',
+            'paymentTransactionId': 'cancelled-transaction',
+            'allocatedAmount': 300,
+            'receipt': {
+              'receiptNo': 'REC-2026-000125',
+              'paymentMethod': 'CASH',
+              'paidAt': '2026-11-19T10:30:00.000Z',
+              'status': 'CANCELLED',
+              'isCancelled': true,
+            },
+          },
+        ],
+      });
+
+      expect(invoice.payments, hasLength(2));
+      expect(invoice.payments.fold<double>(0, (sum, item) => sum + item.amountPaid), 1500);
+      expect(invoice.payments.any((item) => item.receiptNo == 'REC-2026-000125'), isFalse);
+      expect(invoice.payments.any((item) => item.amountPaid == 500 && item.gateway == 'CASH'), isTrue);
+    });
+
     test('DashboardSummary parses only supplied backend values', () {
       final summary = DashboardSummary.fromJson({
         'student': {'name': 'Aarav Sharma'},

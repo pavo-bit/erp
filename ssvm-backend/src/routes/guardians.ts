@@ -79,6 +79,25 @@ router.get("/me/fees", async (req: AuthRequest, res: Response) => {
             createdAt: true,
           },
         },
+        allocations: {
+          where: { schoolId },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            paymentTransactionId: true,
+            allocatedAmount: true,
+            receipt: {
+              select: {
+                id: true,
+                receiptNo: true,
+                paymentMethod: true,
+                paidAt: true,
+                status: true,
+                isCancelled: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { dueDate: "asc" }
     });
