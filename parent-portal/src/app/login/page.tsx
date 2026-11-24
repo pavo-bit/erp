@@ -12,7 +12,6 @@ import {
   Eye,
   EyeOff,
   GraduationCap,
-  KeyRound,
   LockKeyhole,
   Mail,
   ShieldCheck,
@@ -27,7 +26,7 @@ import { apiCall } from "@/lib/api-hooks";
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function normaliseIndianMobile(value: string): string | null {
-  const digits = value.replace(/\\D/g, "");
+  const digits = value.replace(/\D/g, "");
   const tenDigits =
     digits.length === 10 ? digits :
     digits.length === 11 && digits.startsWith("0") ? digits.slice(1) :
@@ -124,7 +123,7 @@ export default function Login() {
         return;
       }
       if (cleanIdentifier.includes("@")) {
-        const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+        const emailPattern = /^[^\s@]+@[^\s@]+\\.[^\s@]+$/;
         if (!emailPattern.test(cleanIdentifier)) {
           setError("Enter a valid email address.");
           return;
@@ -466,13 +465,12 @@ export default function Login() {
                           <input
                             id="parent-2fa-code"
                             type="text"
-                            inputMode="numeric"
                             autoComplete="one-time-code"
                             maxLength={16}
                             required
                             autoFocus
                             value={verificationCode}
-                            onChange={(event) => { setVerificationCode(event.target.value.replace(/\\s/g, "")); if (error) setError(""); }}
+                            onChange={(event) => { setVerificationCode(event.target.value.replace(/\s/g, "")); if (error) setError(""); }}
                             placeholder="000000"
                             className="h-[58px] w-full rounded-xl border border-[#dce6dc] bg-[#f9fbf7] px-4 text-center font-mono text-[23px] font-semibold tracking-[0.32em] text-[#234536] outline-none transition-all placeholder:text-[#b4c0b5] focus:border-[#70977a] focus:ring-4 focus:ring-[#70977a]/10"
                           />
