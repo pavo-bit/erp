@@ -63,7 +63,7 @@ router.get("/me/fees", async (req: AuthRequest, res: Response) => {
         schoolId
       },
       include: {
-        student: { select: { name: true, admissionNo: true } }
+        student: { select: { id: true, name: true, admissionNo: true } }
       },
       orderBy: { dueDate: "asc" }
     });

@@ -18,8 +18,8 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
 
     // Verify guardian ownership
     if (user.role === "PARENT") {
-      const guardian = await prisma.guardian.findUnique({
-        where: { userId: user.id },
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: user.id, schoolId: schoolId ?? undefined },
         include: { students: { select: { id: true } } },
       }) as GuardianRecord | null;
       const allowed = guardian?.students?.some((s: GuardianStudent) => s.id === sid) ?? false;
@@ -42,7 +42,7 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const attendanceRecords = await prisma.attendance.findMany({
-      where: { studentId: sid, date: { gte: thirtyDaysAgo } },
+      where: { studentId: sid, schoolId: schoolId ?? undefined, date: { gte: thirtyDaysAgo } },
       select: { status: true },
     }) as { status: string }[];
     const total = attendanceRecords.length;
@@ -51,7 +51,7 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
 
     // Pending fees
     const invoices = await prisma.invoice.findMany({
-      where: { studentId: sid, status: { in: ["PENDING", "OVERDUE", "PARTIAL"] } },
+      where: { studentId: sid, schoolId: schoolId ?? undefined, status: { in: ["PENDING", "OVERDUE", "PARTIAL"] } },
       select: { remainingAmount: true, amount: true },
     }) as { remainingAmount: unknown; amount: unknown }[];
     const pendingFees = invoices.reduce((sum: number, inv) => sum + Number(inv.remainingAmount ?? inv.amount ?? 0), 0);
@@ -82,14 +82,14 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
       : null;
 
     const recentAttendances = await prisma.attendance.findMany({
-      where: { studentId: sid },
+      where: { studentId: sid, schoolId: schoolId ?? undefined },
       orderBy: { date: "desc" },
       take: 5,
       select: { date: true, status: true },
     }) as { date: Date; status: string }[];
 
     const upcomingDues = await prisma.invoice.findMany({
-      where: { studentId: sid, status: { in: ["PENDING", "OVERDUE", "PARTIAL"] } },
+      where: { studentId: sid, schoolId: schoolId ?? undefined, status: { in: ["PENDING", "OVERDUE", "PARTIAL"] } },
       orderBy: { dueDate: "asc" },
       take: 5,
       select: { id: true, amount: true, remainingAmount: true, dueDate: true, status: true },

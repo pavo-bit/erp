@@ -66,7 +66,11 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
         attachments: true,
         subjectRef: { select: { id: true, name: true } },
         submissions: {
-          where: req.user!.role === "STUDENT" ? { studentId: (req.user as any).studentId } : undefined,
+          where: req.user!.role === "STUDENT"
+            ? { studentId: (req.user as any).studentId }
+            : req.user!.role === "PARENT"
+              ? { studentId: { in: parentChildIds } }
+              : undefined,
           select: { id: true, studentId: true, status: true, isLate: true, marksObtained: true, grade: true }
         }
       },

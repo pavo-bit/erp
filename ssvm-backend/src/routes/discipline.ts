@@ -40,12 +40,12 @@ router.get("/incidents", authenticate, async (req: AuthRequest, res: Response) =
       where.reporterId = req.user!.id;
     } else if (req.user!.role === Role.PARENT) {
       // Parents can only query by their children
-      const guardian = await prisma.guardian.findUnique({
-        where: { userId: req.user!.id },
-        include: { students: true }
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: req.user!.id, schoolId },
+        include: { students: { select: { id: true } } }
       });
       if (!guardian) return res.status(403).json({ success: false, error: "Guardian profile not found" });
-      const childIds = guardian.students.map((c: any) => c.id);
+      const childIds = guardian.students.map((child) => child.id);
       
       // If parent didn't specify a studentId or specified one that's not theirs
       if (studentId && !childIds.includes(studentId as string)) {
@@ -154,11 +154,11 @@ router.get("/incidents/student/:id", authenticate, async (req: AuthRequest, res:
 
     // Same RBAC checks...
     if (req.user!.role === Role.PARENT) {
-      const guardian = await prisma.guardian.findUnique({
-        where: { userId: req.user!.id },
-        include: { students: true }
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: req.user!.id, schoolId },
+        include: { students: { select: { id: true } } }
       });
-      if (!guardian || !guardian.students.find((c: any) => c.id === studentId)) {
+      if (!guardian || !guardian.students.some((child) => child.id === studentId)) {
         return res.status(403).json({ success: false, error: "Unauthorized access to student" });
       }
     }
