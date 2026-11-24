@@ -188,7 +188,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
     const parentInclude = {
       guardian: { include: { students: true } },
       alumni: true,
-      permissionGroup: { select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true } },
+      permissionGroup: { select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true, schoolId: true } },
     };
     let user: any = null;
 
