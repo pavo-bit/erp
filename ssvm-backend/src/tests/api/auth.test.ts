@@ -74,6 +74,73 @@ describe('Auth API Routes', () => {
       expect(cookies.some((c: string) => c.startsWith('refresh_token='))).toBe(false);
     });
 
+    it('allows a parent to sign in with their registered mobile number on the Parent Portal', async () => {
+      const parentPasswordHash = await bcrypt.hash(validPassword, 10);
+      const parent = await prisma.user.create({
+        data: {
+          email: `parent_${Date.now()}@test.school`,
+          name: 'Test Parent',
+          passwordHash: parentPasswordHash,
+          role: Role.PARENT,
+          schoolId,
+          phone: '9876543210',
+          isActive: true,
+        },
+      });
+      const guardian = await prisma.guardian.create({
+        data: {
+          schoolId,
+          userId: parent.id,
+          primaryName: 'Test Parent',
+          primaryPhone: '9876543210',
+        },
+      });
+      await prisma.student.update({
+        where: { id: testStudent.id },
+        data: { guardianId: guardian.id },
+      });
+
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: '+91 98765 43210', password: validPassword, portal: 'parent-portal' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.user.role).toBe('PARENT');
+      expect(res.body.data.user.guardian.students).toHaveLength(1);
+      expect(res.body.data.user.guardian.students[0].id).toBe(testStudent.id);
+    });
+
+    it('does not allow mobile-number sign-in through a non-parent portal', async () => {
+      const parentPasswordHash = await bcrypt.hash(validPassword, 10);
+      const parent = await prisma.user.create({
+        data: {
+          email: `parent_portal_${Date.now()}@test.school`,
+          name: 'Test Parent',
+          passwordHash: parentPasswordHash,
+          role: Role.PARENT,
+          schoolId,
+          phone: '9876543210',
+          isActive: true,
+        },
+      });
+      await prisma.guardian.create({
+        data: {
+          schoolId,
+          userId: parent.id,
+          primaryName: 'Test Parent',
+          primaryPhone: '9876543210',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: '9876543210', password: validPassword, portal: 'erp-admin' });
+
+      expect(res.status).toBe(401);
+      expect(res.body.error).toContain('Invalid credentials');
+    });
+
     it('returns 401 for wrong password', async () => {
       const res = await request(app)
         .post('/api/v1/auth/login')

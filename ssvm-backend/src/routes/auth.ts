@@ -172,23 +172,88 @@ export async function issueTokenPair(
 
 router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Response) => {
   try {
-    const { email, password, portal } = req.body;
+    const { email: loginIdentifier, password, portal } = req.body;
     const authDb = getAuthPrisma();
+    const isPhoneLogin = !loginIdentifier.includes("@");
+    const phoneDigits = isPhoneLogin ? loginIdentifier.replace(/\D/g, "") : "";
+    const normalizedPhone = phoneDigits.length === 10
+      ? phoneDigits
+      : phoneDigits.length === 11 && phoneDigits.startsWith("0")
+        ? phoneDigits.slice(1)
+        : phoneDigits.length === 12 && phoneDigits.startsWith("91")
+          ? phoneDigits.slice(2)
+          : "";
+    const auditIdentifier = isPhoneLogin ? `mobile-****${normalizedPhone.slice(-4)}` : loginIdentifier;
+    const parentInclude = { guardian: { include: { students: true } }, alumni: true };
+    let user: any = null;
 
-    const user = await authDb.user.findUnique({
-      where: { email },
-      include: { guardian: { include: { students: true } }, alumni: true },
-    });
+    if (isPhoneLogin) {
+      // Phone sign-in is intentionally limited to the Parent Portal.
+      // The exact phone must resolve to one parent account; shared/ambiguous numbers fail closed.
+      if (portal !== "parent-portal" || !/^[6-9]\d{9}$/.test(normalizedPhone)) {
+        res.status(401).json({ success: false, error: "Invalid credentials" });
+        return;
+      }
+
+      const groupedPhone = `${normalizedPhone.slice(0, 5)} ${normalizedPhone.slice(5)}`;
+      const phoneCandidates = [...new Set([
+        loginIdentifier.trim(),
+        normalizedPhone,
+        `0${normalizedPhone}`,
+        `91${normalizedPhone}`,
+        `+91${normalizedPhone}`,
+        `+91 ${normalizedPhone}`,
+        `+91-${normalizedPhone}`,
+        groupedPhone,
+        `+91 ${groupedPhone}`,
+        `+91-${normalizedPhone.slice(0, 5)}-${normalizedPhone.slice(5)}`,
+      ])];
+
+      const [userMatches, guardianMatches] = await Promise.all([
+        authDb.user.findMany({
+          where: { role: "PARENT", phone: { in: phoneCandidates }, deletedAt: null },
+          include: parentInclude,
+        }),
+        authDb.guardian.findMany({
+          where: { primaryPhone: { in: phoneCandidates } },
+          include: { user: { include: parentInclude } },
+        }),
+      ]);
+
+      const matchedParents = new Map<string, any>();
+      for (const match of userMatches) matchedParents.set(match.id, match);
+      for (const match of guardianMatches) {
+        if (match.user?.role === "PARENT" && !match.user.deletedAt) {
+          matchedParents.set(match.user.id, match.user);
+        }
+      }
+      if (matchedParents.size === 1) {
+        user = Array.from(matchedParents.values())[0];
+      }
+    } else {
+      user = await authDb.user.findUnique({
+        where: { email: loginIdentifier },
+        include: parentInclude,
+      });
+    }
 
     if (!user) {
-      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", req, success: false, failReason: "user_not_found", metadata: { email } });
+      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", req, success: false, failReason: "user_not_found", metadata: { identifier: auditIdentifier } });
       res.status(401).json({ success: false, error: "Invalid credentials" });
       return;
     }
-    if (!user.isActive) { 
-      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "account_disabled", metadata: { email } });
-      res.status(403).json({ success: false, error: "Account deactivated" }); 
-      return; 
+    // Share one lockout counter across a parent's email and mobile sign-in identifiers.
+    const lockoutKey = user.email;
+
+    if (portal === "parent-portal" && user.role !== "PARENT") {
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({ success: false, error: "This account is not authorised for the Parent App" });
+      return;
+    }
+    if (!user.isActive) {
+      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "account_disabled", metadata: { identifier: auditIdentifier } });
+      res.status(403).json({ success: false, error: "Account deactivated" });
+      return;
     }
 
     // Validate portal parameter and determine audience (Block M Task 2)
@@ -223,7 +288,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
       }
     }
 
-    const priorFailedAttempts = await getFailedLogins(email);
+    const priorFailedAttempts = await getFailedLogins(lockoutKey);
     if (priorFailedAttempts >= 5) {
       res.status(429).json({ success: false, error: "Too many failed login attempts. Please try again later." });
       return;
@@ -231,9 +296,9 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
 
     const valid = await verifyPassword(password, (user as any).passwordHash, { id: user.id, type: "USER" });
     if (!valid) {
-      logger.warn({ email }, "Failed login attempt");
-      const attempts = await incrementFailedLogins(email);
-      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "invalid_credentials", metadata: { email, attempts } });
+      logger.warn({ identifier: auditIdentifier }, "Failed login attempt");
+      const attempts = await incrementFailedLogins(lockoutKey);
+      await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "invalid_credentials", metadata: { identifier: auditIdentifier, attempts } });
       
       if (attempts >= 5) {
         accountLockoutsTotal.inc();
@@ -245,7 +310,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
             channel: "EMAIL",
             to: admin.email,
             subject: "SECURITY ALERT: Account Lockout",
-            content: `The account ${email} has been locked out after 5 failed login attempts. IP: ${req.ip}`,
+            content: `The account ${auditIdentifier} has been locked out after 5 failed login attempts. IP: ${req.ip}`,
           });
         }
         res.status(429).json({ success: false, error: "Too many failed login attempts. Please try again later." });
@@ -256,7 +321,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
       return;
     }
 
-    await resetFailedLogins(email);
+    await resetFailedLogins(lockoutKey);
 
     // Update lastLogin timestamp
     await authDb.user.update({

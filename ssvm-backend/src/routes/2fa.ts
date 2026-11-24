@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 const { authenticator } = require("otplib");
 import * as QRCode from "qrcode";
 import prisma from "../lib/prisma";
+import { getAuthPrisma } from "../lib/authPrisma";
 import logger from "../lib/logger";
 import { AuthRequest, authenticate } from "../middleware/auth";
 import { z } from "zod";
@@ -203,7 +204,11 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
       res.status(401).json({ success: false, error: "Invalid or expired pending token" }); return;
     }
 
-    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    const authDb = getAuthPrisma();
+    const user = await authDb.user.findUnique({
+      where: { id: payload.userId },
+      include: { guardian: { include: { students: true } } },
+    });
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       res.status(400).json({ success: false, error: "2FA is not enabled for this user" }); return;
     }
