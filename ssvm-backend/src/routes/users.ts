@@ -58,6 +58,10 @@ async function logAudit(schoolId: string, userId: string, action: string, entity
   }
 }
 
+function erpAdminPasswordSetupLink(token: string): string {
+  const baseUrl = (process.env.ERP_ADMIN_URL || process.env.FRONTEND_URL || "http://localhost:3005").replace(/\/+$/, "");
+  return `${baseUrl}/set-password?token=${encodeURIComponent(token)}`;
+}
 function generateTempPassword() { return crypto.randomBytes(32).toString("base64url"); }
 
 function canAssignRole(assignerRole: string, targetRole: string): boolean {
@@ -167,7 +171,7 @@ router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, 
         data: { schoolId: req.user.schoolId, userId: user.id, tokenHash, expiresAt, createdBy: req.user.id },
       });
     });
-    const setupLink = `${process.env.FRONTEND_URL || "http://localhost:3005"}/set-password?token=${rawSetupToken}`;
+    const setupLink = erpAdminPasswordSetupLink(rawSetupToken);
     await mailService.sendPasswordSetupEmail(user.email, setupLink);
 
     await logAudit(req.user.schoolId, req.user.id, "USER_CREATED", "USER", user.id, { role: user.role, permissionGroupId: roleGroup.id, email: user.email }, req);
@@ -329,7 +333,7 @@ router.put("/:id/reset-password", authenticate, requireDirectRole("ERP_ADMIN"), 
       await tx.refreshToken.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
     });
 
-    const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
+    const link = erpAdminPasswordSetupLink(rawToken);
     await mailService.sendPasswordSetupEmail(existing.email, link);
 
     await logAudit(schoolId, req.user.id, "PASSWORD_RESET", "USER", existing.id, { resetBy: req.user.email }, req);
@@ -373,7 +377,7 @@ router.post("/:id/password-setup", authenticate, requireDirectRole("SUPER_ADMIN"
       await tx.refreshToken.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
     });
 
-    const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
+    const link = erpAdminPasswordSetupLink(rawToken);
     await mailService.sendPasswordSetupEmail(existing.email, link);
 
     res.status(201).json({ success: true, message: "Password setup link sent" });
@@ -416,7 +420,7 @@ router.post("/:id/password-setup/resend", authenticate, requireDirectRole("SUPER
     });
   });
 
-  const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
+  const link = erpAdminPasswordSetupLink(rawToken);
   await mailService.sendPasswordSetupEmail(existing.email, link);
 
   res.status(201).json({ success: true, message: "Password setup link resent" });
