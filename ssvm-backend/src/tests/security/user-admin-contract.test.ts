@@ -36,7 +36,7 @@ describe("ERP user administration contract", () => {
     expect(users).not.toMatch(/tempPassword\s*:/i);
     expect(users).toContain("crypto.randomBytes(32)");
     expect(users).toContain("mustChangePassword: true");
-    expect(users).toMatch(/req\\.user!?\\.id/);
+    expect(users).toMatch(/req\.user!?\.id/);
     expect(users).not.toContain("req.user.userId");
     expect(users).toContain("before: { role: oldUser.role }");
     expect(users).toContain("after: { role: user.role }");
