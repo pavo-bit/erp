@@ -37,6 +37,51 @@ async function main() {
   }
   const totalProblems = totalErrors + totalWarnings;
 
+  // Emit structured counters as well as the styled lint output. This keeps CI
+  // diagnostics actionable when the formatter output is collapsed or truncated.
+  const ruleCounts = {};
+  const fileCounts = [];
+  let rawMessageCount = 0;
+  let rawErrorMessages = 0;
+  let rawWarningMessages = 0;
+  let fatalMessages = 0;
+  let suppressedMessages = 0;
+
+  for (const result of results) {
+    rawMessageCount += result.messages.length;
+    rawErrorMessages += result.messages.filter((message) => message.severity === 2).length;
+    rawWarningMessages += result.messages.filter((message) => message.severity === 1).length;
+    fatalMessages += result.messages.filter((message) => message.fatal).length;
+    suppressedMessages += result.suppressedMessages.length;
+    for (const message of result.messages) {
+      const rule = message.ruleId || (message.fatal ? "fatal" : "unknown");
+      ruleCounts[rule] = (ruleCounts[rule] || 0) + 1;
+    }
+    if (result.errorCount || result.warningCount) {
+      fileCounts.push({
+        file: path.relative(backendDir, result.filePath).replace(/\\/g, "/"),
+        errors: result.errorCount,
+        warnings: result.warningCount,
+        messages: result.messages.length,
+        fatal: result.fatalErrorCount,
+      });
+    }
+  }
+
+  fileCounts.sort((left, right) => right.errors - left.errors || left.file.localeCompare(right.file));
+  console.log("[lint-ratchet] Structured diagnostics: " + JSON.stringify({
+    results: results.length,
+    totalErrors,
+    totalWarnings,
+    rawMessageCount,
+    rawErrorMessages,
+    rawWarningMessages,
+    fatalMessages,
+    suppressedMessages,
+    ruleCounts,
+    files: fileCounts,
+  }));
+
   // Format output using stylish formatter
   const formatter = await eslint.loadFormatter('stylish');
   const resultText = await formatter.format(results);
