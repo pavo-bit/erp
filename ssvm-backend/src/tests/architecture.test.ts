@@ -221,6 +221,7 @@ describe("Architecture & Phase A E2E", () => {
     it("prohibits unauthorized imports of getAuthPrisma outside the allowlist", () => {
       const authPrismaAllowlist = new Set([
         "src/routes/auth.ts",
+        "src/routes/2fa.ts", // Auth DB access is required to validate pending 2FA login tokens.
         "src/middleware/auth.ts",
         "src/lib/authPrisma.ts",
         "src/routes/platform.ts", // Platform support-session authorization requires auth-DB user/MFA lookup.
