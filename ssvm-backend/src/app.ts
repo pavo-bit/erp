@@ -60,6 +60,7 @@ export async function createApp(): Promise<Express> {
   const bulkRouter = (await import("./routes/bulk")).default;
   const activityRouter = (await import("./routes/activity")).default;
   const userRoutes = (await import("./routes/users")).default;
+  const staffRoleRoutes = (await import("./routes/staff-roles")).default;
   const sseRoutes = (await import("./routes/sse")).default;
   const libraryRoutes = (await import("./routes/library")).default;
   const twoFaRoutes = (await import("./routes/2fa")).default;
@@ -425,6 +426,7 @@ app.use("/api/v1/finance/fee-collection", financeCashierRoutes);
 app.use("/api/v1/attendance", attendanceRoutes);
 app.use("/api/v1/gallery", uploadLimiter, galleryRoutes);
 app.use("/api/v1/users", userRoutes);
+app.use("/api/v1/roles", staffRoleRoutes);
 app.use("/api/v1/alumni", alumniRoutes);
 app.use("/api/v1/stats", statsRoutes);
 app.use("/api/v1/kpi", kpiRoutes);

@@ -1,0 +1,141 @@
+/**
+ * Server-side permission contract for school staff roles.
+ * Each permission is stored as "<module>.<action>" in PermissionGroup.permissions.
+ * ERP Admin-only capabilities are deliberately absent from this catalogue.
+ */
+export const STAFF_PERMISSION_MODULES = {
+  admissions: "Admissions",
+  students: "Students & Guardians",
+  academics: "Academics",
+  examinations: "Examinations",
+  finance: "Finance",
+  attendance: "Attendance",
+  transport: "Transport",
+  hostel: "Hostel",
+  library: "Library",
+  inventory: "Inventory & Assets",
+  communications: "Communications",
+  reports: "Reports",
+  reception: "Reception",
+  discipline: "Discipline",
+  documents: "Documents",
+} as const;
+
+export const STAFF_PERMISSION_ACTIONS = [
+  "read",
+  "create",
+  "update",
+  "delete",
+  "approve",
+  "export",
+] as const;
+
+const MODULE_KEYS = new Set<string>(Object.keys(STAFF_PERMISSION_MODULES));
+const ACTION_KEYS = new Set<string>(STAFF_PERMISSION_ACTIONS);
+
+export function normalizeStaffPermissions(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) return null;
+  const permissions = [...new Set(value as string[])];
+  if (permissions.length > 150) return null;
+  for (const permission of permissions) {
+    const [module, action, ...extra] = permission.split(".");
+    if (extra.length || !MODULE_KEYS.has(module) || !ACTION_KEYS.has(action)) return null;
+  }
+  for (const permission of permissions) {
+    const module = permission.split(".")[0];
+    if (!permissions.includes(module + ".read")) return null;
+  }
+  return permissions.sort();
+}
+
+function getModuleForPath(path: string): string | null {
+  const value = path.split("?")[0].split("#")[0].toLowerCase();
+  const rules: Array<[RegExp, string]> = [
+    [/\/(admin\/)?admissions(\/|$)/, "admissions"],
+    [/\/(students|guardians)(\/|$)/, "students"],
+    [/\/(teachers|academic|timetable)(\/|$)/, "academics"],
+    [/\/(exams|results|assignments)(\/|$)/, "examinations"],
+    [/\/(finance|invoices|payments)(\/|$)/, "finance"],
+    [/\/attendance(\/|$)/, "attendance"],
+    [/\/transport(\/|$)/, "transport"],
+    [/\/ancillary\/hostel(\/|$)/, "hostel"],
+    [/\/library(\/|$)/, "library"],
+    [/\/(assets|inventory|procurement-ops)(\/|$)|\/admin\/(inventory|procurement)(\/|$)/, "inventory"],
+    [/\/(notices|notifications|communications|events|gallery|messages|site-content|cms)(\/|$)/, "communications"],
+    [/\/(reports|analytics|stats|kpi|search)(\/|$)/, "reports"],
+    [/\/reception(\/|$)/, "reception"],
+    [/\/discipline(\/|$)/, "discipline"],
+    [/\/(documents|storage)(\/|$)/, "documents"],
+  ];
+  for (const [pattern, module] of rules) {
+    if (pattern.test(value)) return module;
+  }
+  return null;
+}
+
+export function permissionForRequest(path: string, method: string): string | null {
+  const module = getModuleForPath(path);
+  if (!module) return null;
+
+  const normalizedPath = path.toLowerCase();
+  let action: string;
+  if (/\/(export|exports|download)(\/|$)/.test(normalizedPath)) action = "export";
+  else if (/\/(approve|publish|finalize|reconcile|reverse|waive|release)(\/|$)/.test(normalizedPath)) action = "approve";
+  else {
+    switch (method.toUpperCase()) {
+      case "GET":
+      case "HEAD":
+      case "OPTIONS":
+        action = "read";
+        break;
+      case "POST":
+        action = "create";
+        break;
+      case "PUT":
+      case "PATCH":
+        action = "update";
+        break;
+      case "DELETE":
+        action = "delete";
+        break;
+      default:
+        return null;
+    }
+  }
+  return module + "." + action;
+}
+
+export function hasStaffRequestPermission(
+  permissions: unknown,
+  path: string,
+  method: string,
+): boolean {
+  if (!Array.isArray(permissions)) return false;
+  const required = permissionForRequest(path, method);
+  if (!required) return false;
+  const module = required.split(".")[0];
+  return permissions.includes(required) ||
+    permissions.includes(module + ".manage") ||
+    permissions.includes(module + ".*");
+}
+
+export function canUseAssignedRole(
+  permissions: unknown,
+  allowedRoles: readonly string[],
+  currentRole: string,
+  path: string,
+  method: string,
+): boolean {
+  // Only school-audience module routes may be unlocked by a staff permission group.
+  // Even a requireRole("ERP_ADMIN") module guard can be satisfied when the group
+  // explicitly grants that module/action. Platform-only routes have no ERP_ADMIN
+  // alternative and remain inaccessible; highly sensitive operations use
+  // requireDirectRole and do not call this function.
+  const hasSchoolAudienceRole = allowedRoles.some(
+    (role) => role !== "SUPER_ADMIN" && role !== "SUPPORT_READONLY",
+  );
+  if (!hasSchoolAudienceRole || currentRole === "ERP_ADMIN" || currentRole === "SUPER_ADMIN") {
+    return false;
+  }
+  return hasStaffRequestPermission(permissions, path, method);
+}

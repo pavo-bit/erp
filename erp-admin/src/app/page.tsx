@@ -21,6 +21,7 @@ function LoginContent() {
   const [requires2FA, setRequires2FA] = useState(false);
   const [tempToken, setTempToken] = useState("");
   const [otp, setOtp] = useState("");
+  const [showRecoveryInfo, setShowRecoveryInfo] = useState(false);
   const { verify2FA } = useAuth();
 
   // Auto-authenticate if token is passed via URL (from main website SSO)
@@ -84,9 +85,8 @@ function LoginContent() {
         window.location.href = `http://localhost:3003/login?token=${encodeURIComponent(result.token || "")}`;
       } else {
         setTimeout(() => {
-          const targetRole = result.role?.toLowerCase() === "super_admin" || result.role?.toLowerCase() === "erp_admin" 
-            ? "admin" 
-            : result.role?.toLowerCase();
+          const role = result.role?.toLowerCase() || "";
+          const targetRole = ["super_admin", "erp_admin", "admission_manager", "librarian", "asset_manager", "custom_staff"].includes(role) ? "admin" : role;
           router.push(`/${targetRole}`);
         }, 1500);
       }
@@ -106,9 +106,8 @@ function LoginContent() {
     } else {
       setSuccess(true);
       setTimeout(() => {
-        const targetRole = result.role?.toLowerCase() === "super_admin" || result.role?.toLowerCase() === "erp_admin" 
-          ? "admin" 
-          : result.role?.toLowerCase();
+        const role = result.role?.toLowerCase() || "";
+        const targetRole = ["super_admin", "erp_admin", "admission_manager", "librarian", "asset_manager", "custom_staff"].includes(role) ? "admin" : role;
         router.push(`/${targetRole}`);
       }, 1500);
     }
@@ -158,7 +157,7 @@ function LoginContent() {
               <span className="text-transparent bg-clip-text bg-gradient-to-br from-blue-500 to-cyan-400">ERP Control Panel</span>
             </h2>
             <p className="text-[15px] text-white/50 leading-[1.7] max-w-[280px]">
-              Access your secure dashboard to manage school operations, admissions, fees, and HR.
+              Secure school operations with role-based access to the modules assigned by your ERP Admin.
             </p>
           </div>
         </div>
@@ -239,10 +238,15 @@ function LoginContent() {
                       <label className="flex items-center gap-2 text-[13px] text-gray-500 cursor-pointer">
                         <input type="checkbox" className="w-4 h-4 accent-orange-500" /> Remember me
                       </label>
-                      <button type="button" className="font-[var(--font-heading)] text-[13px] text-orange-500 font-semibold hover:underline bg-transparent border-none p-0 cursor-pointer">
+                      <button type="button" onClick={() => setShowRecoveryInfo((value) => !value)} className="font-[var(--font-heading)] text-[13px] text-orange-500 font-semibold hover:underline bg-transparent border-none p-0 cursor-pointer">
                         Forgot password?
                       </button>
                     </div>
+                    {showRecoveryInfo && (
+                      <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
+                        Staff dashboard accounts use ERP Admin-managed password recovery. Contact your school ERP Admin and request a secure reset link or a temporary password. Your existing password cannot be retrieved.
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="mb-6">

@@ -8,6 +8,9 @@ interface User {
   email: string;
   name: string;
   role: string;
+  permissionGroupId?: string | null;
+  permissionGroup?: { id: string; name: string; roleKey: string; permissions: string[]; isSystemRole: boolean; isActive: boolean } | null;
+  mustChangePassword?: boolean;
   phone?: string;
   avatar?: string;
   student?: Record<string, unknown>;
@@ -109,7 +112,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Role-based route protection
     if (user) {
       const role = user.role.toLowerCase();
-      const targetRole = role === "super_admin" || role === "erp_admin" ? "admin" : role;
+      const targetRole = user.permissionGroupId || ["super_admin", "erp_admin", "admission_manager", "librarian", "asset_manager", "custom_staff"].includes(role)
+        ? "admin"
+        : role;
+
+      if (user.mustChangePassword && pathname !== "/change-password") {
+        router.replace("/change-password");
+        return;
+      }
+      if (!user.mustChangePassword && pathname === "/change-password") {
+        router.replace("/admin");
+        return;
+      }
       
       // If authenticated user is on the root login page, redirect to dashboard
       if (pathname === "/") {
@@ -136,17 +150,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       const data = await res.json();
+      const payload = data?.data ?? data;
 
-      if (data.requires2FA) {
-        return { success: true, requires2FA: true, tempToken: data.tempToken };
+      if (data.success && payload?.requires2FA) {
+        return { success: true, requires2FA: true, tempToken: payload.pendingToken || payload.tempToken };
       }
 
       if (data.success) {
-        setUser(data.data.user);
-        return { success: true, role: data.data.user.role, token: data.data.token };
+        await refreshUser();
+        return { success: true, role: payload?.user?.role, token: payload?.token };
       }
 
-      return { success: false, error: data.error || "Login failed" };
+      return { success: false, error: data.error || payload?.error || "Login failed" };
     } catch {
       return { success: false, error: "Network error — is the backend running?" };
     }
@@ -164,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
 
       if (data.success) {
-        setUser(data.data.user);
+        await refreshUser();
         return { success: true, role: data.data.user.role };
       }
 

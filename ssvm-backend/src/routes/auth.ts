@@ -184,7 +184,11 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
           ? phoneDigits.slice(2)
           : "";
     const auditIdentifier = isPhoneLogin ? `mobile-****${normalizedPhone.slice(-4)}` : loginIdentifier;
-    const parentInclude = { guardian: { include: { students: true } }, alumni: true };
+    const parentInclude = {
+      guardian: { include: { students: true } },
+      alumni: true,
+      permissionGroup: { select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true } },
+    };
     let user: any = null;
 
     if (isPhoneLogin) {
@@ -249,6 +253,19 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
       wrongPortalDenialsTotal.inc();
       res.status(403).json({ success: false, error: "This account is not authorised for the Parent App" });
       return;
+    }
+
+    if (portal === "erp-admin") {
+      const allowedDashboardRole = user.role === "ERP_ADMIN" ||
+        (["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER", "CUSTOM_STAFF"].includes(user.role) &&
+          Boolean(user.permissionGroupId) &&
+          Boolean(user.permissionGroup?.isActive) &&
+          user.permissionGroup?.schoolId === user.schoolId);
+      if (!allowedDashboardRole) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({ success: false, error: "This account is not assigned to an ERP dashboard role" });
+        return;
+      }
     }
     if (!user.isActive) {
       await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "account_disabled", metadata: { identifier: auditIdentifier } });
@@ -943,7 +960,9 @@ router.get("/me", authenticate, injectCsrfToken, async (req: AuthRequest, res: R
       where: { id: req.user!.id },
       select: {
         id: true, email: true, name: true, role: true, phone: true,
-        avatar: true, isActive: true, lastLogin: true, createdAt: true,
+        avatar: true, isActive: true, lastLogin: true, createdAt: true, mustChangePassword: true,
+        permissionGroupId: true,
+        permissionGroup: { select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true } },
         guardian: { include: { students: true } },
         alumni: true,
       },
@@ -1090,7 +1109,7 @@ router.post("/forgot-password", async (req: any, res: Response) => {
 
     const authDb = getAuthPrisma();
     const user = await authDb.user.findUnique({ where: { email } });
-    if (user && user.schoolId && user.isActive) {
+    if (user && user.schoolId && user.isActive && !user.permissionGroupId) {
       const schoolId = user.schoolId;
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -1125,8 +1144,9 @@ router.post("/set-password", async (req: any, res: Response) => {
     if (!token || !password) {
       return res.status(400).json({ success: false, error: "token and password are required" });
     }
-    if (typeof password !== "string" || password.length < 8) {
-      return res.status(400).json({ success: false, error: "Password must be at least 8 characters" });
+    const passwordPolicy = /^(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$/;
+    if (typeof password !== "string" || !passwordPolicy.test(password)) {
+      return res.status(400).json({ success: false, error: "Password must be at least 8 characters with one uppercase letter, one number and one special character" });
     }
 
     const tokenHash = crypto.createHash("sha256").update(String(token)).digest("hex");

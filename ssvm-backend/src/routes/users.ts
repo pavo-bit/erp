@@ -3,7 +3,7 @@ import { Router, Response } from "express";
 import { z } from "zod";
 import crypto from "crypto";
 import prisma from "../lib/prisma";
-import { authenticate, requireRole, requireDirectRole, AuthRequest, hashPassword } from "../middleware/auth";
+import { authenticate, requireDirectRole, AuthRequest, hashPassword } from "../middleware/auth";
 import { parsePaginationParams, paginatedQuery } from "../lib/paginate";
 import { mailService } from "../services/mail.service";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
@@ -12,17 +12,17 @@ const router = Router();
 
 // Zod schemas for validation
 export const ASSIGNABLE_ROLES: Record<string, readonly string[]> = {
-  ERP_ADMIN: ["WEBSITE_ADMIN", "TEACHER", "ACCOUNTANT", "HR", "RECEPTIONIST", "ALUMNI", "PARENT", "STUDENT", "LIBRARIAN", "ASSET_MANAGER"],
+  ERP_ADMIN: ["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER", "CUSTOM_STAFF"],
 };
 export function isLastSchoolAdminDemotion(targetRole: string, nextRole: string | undefined, activeAdminCount: number): boolean {
   return targetRole === "ERP_ADMIN" && nextRole !== undefined && nextRole !== "ERP_ADMIN" && activeAdminCount <= 1;
 }
-const SCHOOL_USER_ROLES = ASSIGNABLE_ROLES.ERP_ADMIN;
 
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(1),
-  role: z.enum(["WEBSITE_ADMIN", "TEACHER", "ACCOUNTANT", "HR", "RECEPTIONIST", "ALUMNI", "PARENT", "STUDENT", "LIBRARIAN", "ASSET_MANAGER"]),
+  role: z.enum(["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER", "CUSTOM_STAFF"]).optional(),
+  permissionGroupId: z.string().min(1),
   phone: z.string().optional(),
   branchId: z.string().optional(),
   employeeId: z.string().optional(),
@@ -31,7 +31,8 @@ const createUserSchema = z.object({
 
 const updateUserSchema = z.object({
   name: z.string().min(1).optional(),
-  role: z.enum(["WEBSITE_ADMIN", "TEACHER", "ACCOUNTANT", "HR", "RECEPTIONIST", "ALUMNI", "PARENT", "STUDENT", "LIBRARIAN", "ASSET_MANAGER"]).optional(),
+  role: z.enum(["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER", "CUSTOM_STAFF"]).optional(),
+  permissionGroupId: z.string().min(1).optional(),
   phone: z.string().optional(),
   branchId: z.string().optional(),
   employeeId: z.string().optional(),
@@ -68,12 +69,12 @@ function isProtectedAccount(user: any): boolean {
 }
 
 // GET /api/users - List all users
-router.get("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
+router.get("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
     const { role, status, search } = req.query;
     
-    let whereClause: any = { schoolId: req.user.schoolId };
-    if (role) whereClause.role = role;
+    let whereClause: any = { schoolId: req.user.schoolId, role: { notIn: ["ERP_ADMIN", "SUPER_ADMIN"] } };
+    if (role) whereClause.AND = [...(whereClause.AND || []), { role }];
     if (status) whereClause.isActive = status === "active";
     if (search) {
       whereClause.OR = [
@@ -93,11 +94,18 @@ router.get("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Re
     );
 
     // Filter sensitive info like passwordHash just in case, though select is better. But paginatedQuery doesn't support select yet. We should map it.
+    const groups = await prisma.permissionGroup.findMany({
+      where: { schoolId: req.user.schoolId, id: { in: result.data.map((u: any) => u.permissionGroupId).filter(Boolean) } },
+      select: { id: true, name: true, roleKey: true, isSystemRole: true },
+    });
+    const groupById = new Map(groups.map((group) => [group.id, group]));
     const safeData = result.data.map((u: any) => ({
       id: u.id,
       email: u.email,
       name: u.name,
       role: u.role,
+      permissionGroupId: u.permissionGroupId ?? null,
+      permissionGroup: u.permissionGroupId ? groupById.get(u.permissionGroupId) ?? null : null,
       phone: u.phone,
       isActive: u.isActive,
       lastLogin: u.lastLogin,
@@ -117,15 +125,16 @@ router.get("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Re
 // POST /api/users - Create new user
 router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
-    if (req.body?.role && !canAssignRole(req.user.role, req.body.role)) {
-      return res.status(403).json({ success: false, error: "Forbidden — cannot assign this role" });
-    }
-
     const data = createUserSchema.parse(req.body);
-
-    if (!canAssignRole(req.user.role, data.role)) {
-      return res.status(403).json({ success: false, error: "Forbidden — cannot assign this role" });
+    if (!req.user.schoolId) return res.status(400).json({ success: false, error: "School context required" });
+    const roleGroup = await prisma.permissionGroup.findFirst({
+      where: { id: data.permissionGroupId, schoolId: req.user.schoolId, isActive: true },
+      select: { id: true, roleKey: true, name: true },
+    });
+    if (!roleGroup || !roleGroup.roleKey || !canAssignRole(req.user.role, roleGroup.roleKey === "ADMISSION_MANAGER" ? "ADMISSION_MANAGER" : roleGroup.roleKey === "LIBRARIAN" ? "LIBRARIAN" : roleGroup.roleKey === "ASSET_MANAGER" ? "ASSET_MANAGER" : "CUSTOM_STAFF")) {
+      return res.status(403).json({ success: false, error: "Select a valid staff role assigned to this school." });
     }
+    const role = (["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER"].includes(roleGroup.roleKey) ? roleGroup.roleKey : "CUSTOM_STAFF") as any;
 
     const existingUser = await prisma.user.findUnique({ where: { email: data.email } });
     if (existingUser) {
@@ -140,6 +149,8 @@ router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: R
     const user = await prisma.user.create({
       data: {
         ...data,
+        role,
+        permissionGroupId: roleGroup.id,
         passwordHash: hashedPassword,
         schoolId: req.user.schoolId,
         mustChangePassword: true,
@@ -147,14 +158,25 @@ router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: R
       select: { id: true, email: true, name: true, role: true }
     });
 
-    // Audit Trail
-    await logAudit(req.user.schoolId, req.user.id, "USER_CREATED", "USER", user.id, { role: user.role, email: user.email }, req);
+    // Issue a single-use setup link; plaintext random credentials are never returned or stored.
+    const rawSetupToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawSetupToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await runWithTenantDatabaseTransaction(req.user.schoolId, async (tx: any) => {
+      await tx.passwordSetupToken.create({
+        data: { schoolId: req.user.schoolId, userId: user.id, tokenHash, expiresAt, createdBy: req.user.id },
+      });
+    });
+    const setupLink = `${process.env.FRONTEND_URL || "http://localhost:3005"}/set-password?token=${rawSetupToken}`;
+    await mailService.sendPasswordSetupEmail(user.email, setupLink);
+
+    await logAudit(req.user.schoolId, req.user.id, "USER_CREATED", "USER", user.id, { role: user.role, permissionGroupId: roleGroup.id, email: user.email }, req);
 
     res.status(201).json({ 
       success: true, 
       data: { 
         user, 
-        message: "User created. Password setup must be provisioned securely."
+        message: "Staff account created. A one-time password setup link has been sent by email."
       } 
     });
   } catch (error) {
@@ -169,12 +191,9 @@ router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: R
 // PUT /api/users/:id - Edit user
 router.put("/:id", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
-    if (req.body?.role && !canAssignRole(req.user.role, req.body.role)) {
-      return res.status(403).json({ success: false, error: "Forbidden — cannot assign this role" });
-    }
-
     const data = updateUserSchema.parse(req.body);
     const userId = req.params.id;
+    if (!req.user.schoolId) return res.status(400).json({ success: false, error: "School context required" });
 
     const oldUser = await prisma.user.findUnique({ where: { id: userId, schoolId: req.user.schoolId } });
     if (!oldUser) return res.status(404).json({ success: false, error: "User not found" });
@@ -183,10 +202,23 @@ router.put("/:id", authenticate, requireRole("ERP_ADMIN"), async (req: any, res:
       if (isLastSchoolAdminDemotion(oldUser.role, data.role, activeAdminCount)) return res.status(409).json({ success: false, error: "Cannot demote the last school administrator" });
     }
     if (oldUser.role === "SUPER_ADMIN" || oldUser.role === "ERP_ADMIN") return res.status(403).json({ success: false, error: "Protected administrator account" });
-    if (data.role && !SCHOOL_USER_ROLES.includes(data.role)) return res.status(403).json({ success: false, error: "Role is not assignable" });
+    let assignment: { permissionGroupId?: string; role?: any } = {};
+    if (data.permissionGroupId) {
+      const group = await prisma.permissionGroup.findFirst({
+        where: { id: data.permissionGroupId, schoolId: req.user.schoolId, isActive: true },
+        select: { id: true, roleKey: true },
+      });
+      if (!group?.roleKey) return res.status(400).json({ success: false, error: "Select a valid active staff role." });
+      const targetRole = ["ADMISSION_MANAGER", "LIBRARIAN", "ASSET_MANAGER"].includes(group.roleKey) ? group.roleKey : "CUSTOM_STAFF";
+      if (!canAssignRole(req.user.role, targetRole)) return res.status(403).json({ success: false, error: "Role is not assignable" });
+      assignment = { permissionGroupId: group.id, role: targetRole };
+    } else if (data.role) {
+      return res.status(400).json({ success: false, error: "Assign a role from the role catalogue." });
+    }
+    const { permissionGroupId: _ignored, role: _legacyRole, ...profileData } = data;
     const user = await prisma.user.update({
       where: { id: userId, schoolId: req.user.schoolId },
-      data,
+      data: { ...profileData, ...assignment },
       select: { id: true, name: true, role: true }
     });
 
@@ -194,13 +226,52 @@ router.put("/:id", authenticate, requireRole("ERP_ADMIN"), async (req: any, res:
     if (oldUser.role !== user.role) {
       await logAudit(req.user.schoolId, req.user.id, "ROLE_CHANGED", "USER", user.id, { before: { role: oldUser.role }, after: { role: user.role } }, req);
     } else {
-      await logAudit(req.user.schoolId, req.user.id, "USER_EDITED", "USER", user.id, data, req);
+      await logAudit(req.user.schoolId, req.user.id, "USER_EDITED", "USER", user.id, { ...data, ...assignment }, req);
     }
 
     res.json({ success: true, data: user });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, error: "Failed to update user" });
+  }
+});
+
+
+// POST /api/users/:id/temporary-password - Create a random, one-time visible password.
+// The value is returned exactly once to the ERP Admin and is never persisted in plaintext.
+router.post("/:id/temporary-password", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
+  try {
+    const schoolId = req.user.schoolId;
+    if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
+    const existing = await prisma.user.findFirst({ where: { id: req.params.id, schoolId } });
+    if (!existing || ["SUPER_ADMIN", "ERP_ADMIN"].includes(existing.role)) {
+      return res.status(404).json({ success: false, error: "Staff account not found" });
+    }
+    if (!existing.permissionGroupId) return res.status(409).json({ success: false, error: "This user does not have an assigned staff role." });
+
+    const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+    const passwordHash = await hashPassword(temporaryPassword);
+    await runWithTenantDatabaseTransaction(schoolId, async (tx: any) => {
+      await tx.user.update({
+        where: { id: existing.id },
+        data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() },
+      });
+      await tx.passwordSetupToken.updateMany({
+        where: { userId: existing.id, usedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: existing.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.userSession.updateMany({ where: { userId: existing.id, isActive: true }, data: { isActive: false } });
+    });
+
+    await logAudit(schoolId, req.user.id, "TEMPORARY_PASSWORD_ISSUED", "USER", existing.id, { issuedBy: req.user.email, requiresChange: true }, req);
+    return res.json({ success: true, data: { userId: existing.id, temporaryPassword, mustChangePassword: true }, message: "Temporary password generated. It will not be shown again." });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, error: "Failed to generate temporary password" });
   }
 });
 

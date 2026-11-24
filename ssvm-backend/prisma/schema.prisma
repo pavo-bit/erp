@@ -270,6 +270,7 @@ model User {
   avatar                  String?
   schoolId                String?
   branchId                String?
+  permissionGroupId       String?
   employeeId              String?
   department              String?
   isActive                Boolean                  @default(true)
@@ -307,6 +308,7 @@ model User {
   notificationPreferences NotificationPreference[]
   purchaseOrders          PurchaseOrder[]
   refreshTokens           RefreshToken[]
+  permissionGroup         PermissionGroup? @relation("AssignedUserRole", fields: [permissionGroupId], references: [id], onDelete: SetNull)
   approvedScholarships    Scholarship[]            @relation("ScholarshipApprover")
   archivesCreated         SchoolArchive[]
   settingsHistoryChanges  SchoolSettingsHistory[]
@@ -3405,6 +3407,8 @@ model PermissionGroup {
   id          String           @id @default(cuid())
   schoolId    String?
   name        String
+  roleKey     String?
+  isSystemRole Boolean         @default(false)
   description String?
   permissions String[]
   isActive    Boolean          @default(true)
@@ -3412,8 +3416,10 @@ model PermissionGroup {
   updatedAt   DateTime         @updatedAt
   school      School?          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   delegations UserDelegation[]
+  assignedUsers User[]         @relation("AssignedUserRole")
 
   @@unique([schoolId, name])
+  @@unique([schoolId, roleKey])
   @@map("permission_groups")
 }
 
@@ -3826,6 +3832,8 @@ enum AssetCondition {
 enum Role {
   SUPER_ADMIN
   ERP_ADMIN
+  ADMISSION_MANAGER
+  CUSTOM_STAFF
   WEBSITE_ADMIN
   TEACHER
   ACCOUNTANT

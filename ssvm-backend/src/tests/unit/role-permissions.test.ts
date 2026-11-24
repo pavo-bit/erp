@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import {
+  normalizeStaffPermissions,
+  permissionForRequest,
+  hasStaffRequestPermission,
+  canUseAssignedRole,
+} from "../../lib/role-permissions";
+
+describe("Staff role permission contract", () => {
+  it("accepts only known module/action pairs", () => {
+    expect(normalizeStaffPermissions(["admissions.read", "library.update", "library.update"])).toEqual([
+      "admissions.read",
+      "library.update",
+    ]);
+    expect(normalizeStaffPermissions(["hr.read"])).toBeNull();
+    expect(normalizeStaffPermissions(["finance.super_admin"])).toBeNull();
+    expect(normalizeStaffPermissions("admissions.read")).toBeNull();
+  });
+
+  it("maps dashboard API routes to module and action permissions", () => {
+    expect(permissionForRequest("/api/v1/admissions", "GET")).toBe("admissions.read");
+    expect(permissionForRequest("/api/v1/admissions", "POST")).toBe("admissions.create");
+    expect(permissionForRequest("/api/v1/admissions/42", "PUT")).toBe("admissions.update");
+    expect(permissionForRequest("/api/v1/library/books/42", "DELETE")).toBe("library.delete");
+    expect(permissionForRequest("/api/v1/finance/reconcile/approve", "POST")).toBe("finance.approve");
+    expect(permissionForRequest("/api/v1/hr/leaves", "GET")).toBeNull();
+  });
+
+  it("denies permissions not explicitly present", () => {
+    expect(hasStaffRequestPermission(["admissions.read"], "/api/v1/admissions", "GET")).toBe(true);
+    expect(hasStaffRequestPermission(["admissions.read"], "/api/v1/admissions", "POST")).toBe(false);
+    expect(hasStaffRequestPermission([], "/api/v1/library/books", "GET")).toBe(false);
+    expect(hasStaffRequestPermission(["finance.*"], "/api/v1/finance/invoices", "GET")).toBe(true);
+  });
+
+  it("does not let a permission group unlock ERP Admin or platform-only routes", () => {
+    const permissions = ["admissions.read", "admissions.create"];
+    expect(canUseAssignedRole(permissions, ["ERP_ADMIN"], "CUSTOM_STAFF", "/api/v1/users", "GET")).toBe(false);
+    expect(canUseAssignedRole(permissions, ["SUPER_ADMIN", "ERP_ADMIN"], "CUSTOM_STAFF", "/api/v1/platform", "GET")).toBe(false);
+    expect(canUseAssignedRole(permissions, ["ERP_ADMIN", "ADMISSION_MANAGER"], "CUSTOM_STAFF", "/api/v1/admissions", "GET")).toBe(true);
+    expect(canUseAssignedRole(permissions, ["ERP_ADMIN"], "CUSTOM_STAFF", "/api/v1/admissions", "GET")).toBe(true);
+    expect(canUseAssignedRole(permissions, ["SUPER_ADMIN"], "CUSTOM_STAFF", "/api/v1/admissions", "GET")).toBe(false);
+  });
+});

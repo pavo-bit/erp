@@ -207,7 +207,7 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
     const authDb = getAuthPrisma();
     const user = await authDb.user.findUnique({
       where: { id: payload.userId },
-      include: { guardian: { include: { students: true } } },
+      include: { guardian: { include: { students: true } }, permissionGroup: { select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true } } },
     });
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       res.status(400).json({ success: false, error: "2FA is not enabled for this user" }); return;

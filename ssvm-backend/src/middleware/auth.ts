@@ -9,6 +9,7 @@ import { jwtVerificationTotal, wrongPortalDenialsTotal } from "./metrics";
 import { setAuthenticatedSchoolContext } from "./school-context.middleware";
 import { getAuthPrisma } from "../lib/authPrisma";
 import { SupportSessionService } from "../services/support-session.service";
+import { canUseAssignedRole, hasStaffRequestPermission, permissionForRequest } from "../lib/role-permissions";
 
 // ═══════════════════════════════════════════
 // Types
@@ -27,6 +28,8 @@ export interface AuthRequest extends Request {
     phone: string | null;
     schoolId: string | null;
     branchId: string | null;
+    permissionGroupId?: string | null;
+    permissionGroup?: { id: string; name: string; permissions: string[]; isActive: boolean; schoolId: string | null } | null;
     aud?: "PLATFORM" | "SCHOOL";
     mfaVerified?: boolean;
     impersonated?: boolean;
@@ -332,6 +335,8 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
           id: true, email: true, name: true, role: true,
           isActive: true, avatar: true, phone: true,
           schoolId: true, branchId: true,
+          permissionGroupId: true,
+          permissionGroup: { select: { id: true, name: true, permissions: true, isActive: true, schoolId: true } },
         },
       });
     }
@@ -357,7 +362,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
     
-    if (userWithPasswordPolicy?.mustChangePassword && req.path !== '/api/auth/change-password' && !req.path.includes('/logout')) {
+    if (userWithPasswordPolicy?.mustChangePassword && req.path !== '/change-password' && req.path !== '/me' && !req.path.includes('/logout')) {
       res.status(403).json({
         success: false,
         error: 'PASSWORD_CHANGE_REQUIRED',
@@ -436,6 +441,27 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       };
     }
 
+    // Every request made by an assigned staff role is checked against the
+    // current role definition. Unknown endpoints fail closed.
+    if (req.user?.permissionGroupId) {
+      const group = req.user.permissionGroup;
+      const path = req.originalUrl || req.path;
+      const normalizedPath = path.split("?")[0].toLowerCase();
+      const authLifecyclePath = [
+        "/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/auth/refresh",
+        "/api/v1/auth/change-password", "/api/v1/auth/forgot-password", "/api/v1/auth/set-password",
+      ].includes(normalizedPath);
+      const twoFactorLifecyclePath = normalizedPath === "/api/v1/2fa/validate" || normalizedPath === "/api/v1/2fa/verify";
+      const schoolModuleEntitlementPath = normalizedPath === "/api/v1/schools/me/modules";
+      const isAllowedLifecycle = authLifecyclePath || twoFactorLifecyclePath || schoolModuleEntitlementPath;
+      const requiresPermission = permissionForRequest(path, req.method) !== null;
+      if (!group || !group.isActive || group.schoolId !== req.user.schoolId ||
+          (!isAllowedLifecycle && (!requiresPermission || !hasStaffRequestPermission(group.permissions, path, req.method)))) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({ success: false, error: "Forbidden — assigned role does not permit this action", code: "ROLE_PERMISSION_DENIED" });
+        return;
+      }
+    }
     // The validated "aud" claim must match the route's audience. There is no
     // role-based fallback: a platform principal is not a school principal.
     if (isDualAudienceRoute) {
@@ -523,7 +549,25 @@ export function requireRole(...roles: string[]) {
       ["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase()) &&
       roles.some((role) => role !== "SUPER_ADMIN" && role !== "SUPPORT_READONLY");
 
-    // Direct role match or SUPER_ADMIN platform override
+    // An assigned custom staff role takes precedence over legacy enum grants.
+    // Direct-role-only guards are intentionally not unlockable by a permission group.
+    if (req.user.permissionGroupId) {
+      const group = req.user.permissionGroup;
+      if (
+        group &&
+        group.isActive &&
+        (!group.schoolId || group.schoolId === req.user.schoolId) &&
+        canUseAssignedRole(group.permissions, roles, req.user.role, req.originalUrl || req.path, req.method)
+      ) {
+        next();
+        return;
+      }
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({ success: false, error: "Forbidden — assigned role does not permit this action", code: "ROLE_PERMISSION_DENIED" });
+      return;
+    }
+
+    // Direct role match or SUPER_ADMIN platform override for legacy accounts.
     if (supportReadOnlyAllowed || req.user.role === "SUPER_ADMIN" || roles.includes(req.user.role)) {
       next();
       return;

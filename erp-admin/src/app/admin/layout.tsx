@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { usePathname } from "next/navigation";
 import { DashboardLayout, SidebarItem, SidebarSubItem } from "@/components/DashboardLayout";
 import { useAuth } from "@/lib/auth-context";
 import { useSchoolModules } from "@/lib/api-hooks";
@@ -84,15 +85,14 @@ function resolveModuleStatus(moduleData: any, code?: string): ModuleStatusInfo {
  * 2. Academics
  * 3. Examinations (EXAMS)
  * 4. Finance (FINANCE)
- * 5. HR & Payroll (HR_PAYROLL)
- * 6. Transport (TRANSPORT)
- * 7. Hostel (HOSTEL)
- * 8. Library (LIBRARY)
- * 9. Inventory & Procurement (INVENTORY)
- * 10. Communications (COMMUNICATIONS)
- * 11. Biometric attendance (BIOMETRIC_ATTENDANCE)
- * 12. Reports
- * 13. Administration
+ * 5. Transport (TRANSPORT)
+ * 6. Hostel (HOSTEL)
+ * 7. Library (LIBRARY)
+ * 8. Inventory & Procurement (INVENTORY)
+ * 9. Communications (COMMUNICATIONS)
+ * 10. Biometric attendance (BIOMETRIC_ATTENDANCE)
+ * 11. Reports
+ * 12. Administration
  */
 const NAV_GROUPS: NavGroupDefinition[] = [
   // 1. Admissions & Students
@@ -147,18 +147,6 @@ const NAV_GROUPS: NavGroupDefinition[] = [
       { icon: "⚠️", label: "Payments & Dues", href: "/admin/fees/defaulters", moduleCode: "FINANCE" },
       { icon: "📒", label: "Receipts & General Ledger", href: "/admin/fees/ledger", moduleCode: "FINANCE" },
       { icon: "💵", label: "Cashier Fee Collection", href: "/finance/fee-collection", moduleCode: "FINANCE" },
-    ],
-  },
-
-  // 5. HR & Payroll (HR_PAYROLL)
-  {
-    icon: "👔",
-    label: "HR & Payroll",
-    href: "/admin/faculty",
-    moduleCode: "HR_PAYROLL",
-    children: [
-      { icon: "👥", label: "Staff Directory", href: "/admin/faculty", moduleCode: "HR_PAYROLL" },
-      { icon: "🏖️", label: "HR & Leaves", href: "/admin/hr", moduleCode: "HR_PAYROLL" },
     ],
   },
 
@@ -219,6 +207,21 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     ],
   },
 
+  {
+    icon: "🛎️",
+    label: "Reception",
+    href: "/admin/reception",
+    children: [
+    ],
+  },
+  {
+    icon: "⚖️",
+    label: "Discipline & Conduct",
+    href: "/admin/discipline",
+    children: [
+    ],
+  },
+
   // 11. Biometric attendance (BIOMETRIC_ATTENDANCE)
   {
     icon: "✅",
@@ -259,9 +262,45 @@ const NAV_GROUPS: NavGroupDefinition[] = [
   },
 ];
 
+function staffModuleForPath(path: string): string | null {
+  const value = path.toLowerCase();
+  if (value.startsWith("/admin/admissions")) return "admissions";
+  if (value.startsWith("/admin/students")) return "students";
+  if (value.startsWith("/admin/documents")) return "documents";
+  if (value.startsWith("/admin/teachers") || value.startsWith("/admin/institution") || value.startsWith("/admin/timetable")) return "academics";
+  if (value.startsWith("/admin/exams") || value.startsWith("/admin/results") || value.startsWith("/admin/assignments")) return "examinations";
+  if (value.startsWith("/admin/fees") || value.startsWith("/finance/fee-collection")) return "finance";
+  if (value.startsWith("/admin/attendance")) return "attendance";
+  if (value.startsWith("/admin/transport")) return "transport";
+  if (value.startsWith("/admin/hostel")) return "hostel";
+  if (value.startsWith("/admin/library")) return "library";
+  if (value.startsWith("/admin/assets")) return "inventory";
+  if (value.startsWith("/admin/notifications") || value.startsWith("/admin/events") || value.startsWith("/admin/gallery")) return "communications";
+  if (value.startsWith("/admin/analytics")) return "reports";
+  if (value.startsWith("/admin/reception")) return "reception";
+  if (value.startsWith("/admin/discipline")) return "discipline";
+  return null;
+}
+
+function StaffAccessDenied() {
+  return (
+    <div className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-white p-8 text-center">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">🔒</div>
+      <h2 className="text-lg font-bold text-text-primary">Access not assigned</h2>
+      <p className="mt-2 text-sm text-text-secondary">Your assigned role does not grant access to this dashboard module. Contact your ERP Admin if you need additional permissions.</p>
+    </div>
+  );
+}
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const pathname = usePathname();
   const { data: moduleData } = useSchoolModules();
+  const isErpAdmin = user?.role === "ERP_ADMIN";
+  const assignedPermissions = user?.permissionGroup?.permissions ?? [];
+  const currentModule = staffModuleForPath(pathname);
+  const isAllowedCurrentPage = isErpAdmin || pathname === "/admin" ||
+    (pathname === "/admin/users" ? isErpAdmin : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read")));
 
   const sidebarItems: SidebarItem[] = useMemo(() => {
     // 1. Top-Level Overview / Dashboard
@@ -271,6 +310,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     // 2. Canonical Groups Filtered by Strict Tenant Entitlements
     for (const group of NAV_GROUPS) {
+      if (!isErpAdmin && group.label === "Administration") continue;
       if (group.moduleCode) {
         const groupStatus = resolveModuleStatus(moduleData, group.moduleCode);
         if (!groupStatus.isEnabled) {
@@ -281,7 +321,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       const enabledChildren: SidebarSubItem[] = [];
       for (const child of group.children) {
         const childStatus = resolveModuleStatus(moduleData, child.moduleCode);
-        if (childStatus.isEnabled) {
+        const requiredModule = staffModuleForPath(child.href);
+        const hasStaffRead = isErpAdmin || Boolean(requiredModule && assignedPermissions.includes(requiredModule + ".read"));
+        if (childStatus.isEnabled && hasStaffRead) {
           enabledChildren.push({
             icon: child.icon,
             label: child.label,
@@ -303,22 +345,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     return items;
-  }, [moduleData]);
+  }, [moduleData, isErpAdmin, assignedPermissions]);
 
   return (
     <>
       <DashboardLayout
         sidebarItems={sidebarItems}
-        role="ERP Admin"
+        role={user?.permissionGroup?.name || (isErpAdmin ? "ERP Admin" : user?.role || "School Staff")}
         roleIcon="⚙️"
         roleColor="#3B82F6"
         userName={user?.name || "School Administrator"}
         userSubtitle={user?.email || "School Operations"}
       >
-        <SupportSessionBanner />
+        {isErpAdmin && <SupportSessionBanner />}
         <Breadcrumbs />
         <QuickAccessDock />
-        {children}
+        {isAllowedCurrentPage ? children : <StaffAccessDenied />}
       </DashboardLayout>
       <GlobalSearch />
     </>
