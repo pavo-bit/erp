@@ -60,7 +60,9 @@ router.get("/me/fees", async (req: AuthRequest, res: Response) => {
     const invoices = await prisma.invoice.findMany({
       where: {
         student: { guardianId: guardian.id },
-        schoolId
+        schoolId,
+        deletedAt: null,
+        isVoided: false,
       },
       include: {
         student: { select: { id: true, name: true, admissionNo: true } },
