@@ -252,7 +252,7 @@ function LoginContent() {
                   <div className="mb-6">
                     <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl mb-6">
                       <p className="text-orange-800 text-[13px] font-medium mb-1">Two-Factor Authentication</p>
-                      <p className="text-orange-600 text-[12px]">Please enter the 6-digit OTP sent to your registered device/email to continue.</p>
+                      <p className="text-orange-600 text-[12px]">Enter the current 6-digit code from your authenticator app, or use a saved recovery code.</p>
                     </div>
                     <label className="block font-[var(--font-heading)] text-[12px] font-semibold text-gray-900 mb-1.5 tracking-[0.03em]">Authentication Code</label>
                     <input
