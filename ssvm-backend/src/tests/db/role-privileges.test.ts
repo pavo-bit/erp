@@ -12,6 +12,8 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
   let schoolB: School;
   let userA: User;
   let parentUserA: User;
+  let assignedStaffUserA: User;
+  let assignedStaffPermissionGroupId: string;
 
   beforeAll(async () => {
     authPrisma = getAuthPrisma();
@@ -27,9 +29,26 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
       });
     });
 
-    userA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
-      return await tx.user.create({
-        data: UserFactory.build({ schoolId: schoolA.id, role: "TEACHER" }),
+    const staffPermissionGroup = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
+      return tx.permissionGroup.create({
+        data: {
+          schoolId: schoolA.id,
+          name: "Admissions Operator Test",
+          roleKey: "CUSTOM_ADMISSIONS_TEST",
+          permissions: ["admissions.read", "admissions.create"],
+          isSystemRole: false,
+          isActive: true,
+        },
+      });
+    });
+    assignedStaffPermissionGroupId = staffPermissionGroup.id;
+    assignedStaffUserA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
+      return tx.user.create({
+        data: UserFactory.build({
+          schoolId: schoolA.id,
+          role: Role.CUSTOM_STAFF,
+          permissionGroupId: staffPermissionGroup.id,
+        }),
       });
     });
 
@@ -107,6 +126,36 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
       expect(rows[0]?.auth_find_user_by_email).toBeDefined();
       expect(rows[0]?.auth_find_user_by_email.id).toBe(userA.id);
       expect(rows[0]?.auth_find_user_by_email.email).toBe(userA.email);
+    });
+
+    it("returns assigned permission groups through the least-privilege user lookup", async () => {
+      const byEmail = await authPrisma.user.findUnique({
+        where: { email: assignedStaffUserA.email },
+        include: {
+          permissionGroup: {
+            select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true, schoolId: true },
+          },
+        },
+      });
+      expect(byEmail?.permissionGroupId).toBe(assignedStaffPermissionGroupId);
+      expect(byEmail?.permissionGroup).toMatchObject({
+        id: assignedStaffPermissionGroupId,
+        roleKey: "CUSTOM_ADMISSIONS_TEST",
+        permissions: ["admissions.read", "admissions.create"],
+        isActive: true,
+        schoolId: schoolA.id,
+      });
+
+      const byId = await authPrisma.user.findUnique({
+        where: { id: assignedStaffUserA.id },
+        include: {
+          permissionGroup: {
+            select: { id: true, name: true, roleKey: true, permissions: true, isSystemRole: true, isActive: true, schoolId: true },
+          },
+        },
+      });
+      expect(byId?.permissionGroupId).toBe(assignedStaffPermissionGroupId);
+      expect(byId?.permissionGroup?.id).toBe(assignedStaffPermissionGroupId);
     });
 
     it("ALLOWS ssvm_auth to resolve parent accounts by registered phone without table access", async () => {

@@ -25,19 +25,31 @@ function buildExtendedAuthPrisma(baseClient: PrismaClient): PrismaClient {
           return query(args);
         },
         async findUnique({ args, query }) {
-          if (args.where?.email) {
-            const rows = await baseClient.$queryRawUnsafe<Array<{ auth_find_user_by_email: any }>>(
-              `SELECT auth_find_user_by_email($1) AS auth_find_user_by_email`,
-              args.where.email
+          if (args.where?.email || args.where?.id) {
+            const lookup = args.where.email
+              ? await baseClient.$queryRawUnsafe<Array<{ user_record: Record<string, unknown> | null }>>(
+                  `SELECT auth_find_user_by_email($1) AS user_record`,
+                  args.where.email
+                )
+              : await baseClient.$queryRawUnsafe<Array<{ user_record: Record<string, unknown> | null }>>(
+                  `SELECT auth_find_user_by_id($1) AS user_record`,
+                  args.where.id
+                );
+            const userRecord = lookup[0]?.user_record;
+            if (!userRecord || typeof userRecord.id !== "string") return null;
+
+            // User and group data are returned by separate audited SECURITY DEFINER
+            // lookups; ssvm_auth never receives direct table access.
+            const roleRows = await baseClient.$queryRawUnsafe<
+              Array<{ auth_find_user_permission_group: Record<string, unknown> | null }>
+            >(
+              `SELECT auth_find_user_permission_group($1) AS auth_find_user_permission_group`,
+              userRecord.id
             );
-            return rows[0]?.auth_find_user_by_email || null;
-          }
-          if (args.where?.id) {
-            const rows = await baseClient.$queryRawUnsafe<Array<{ auth_find_user_by_id: any }>>(
-              `SELECT auth_find_user_by_id($1) AS auth_find_user_by_id`,
-              args.where.id
-            );
-            return rows[0]?.auth_find_user_by_id || null;
+            return {
+              ...userRecord,
+              ...(roleRows[0]?.auth_find_user_permission_group ?? {}),
+            } as Awaited<ReturnType<typeof query>>;
           }
           return query(args);
         },
