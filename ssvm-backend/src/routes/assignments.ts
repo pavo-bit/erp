@@ -8,13 +8,44 @@ const router = Router();
 // GET all assignments
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { classId, subjectId } = req.query as Record<string, string>;
+    const { classId, subjectId, studentId } = req.query as Record<string, string | undefined>;
     const paginationParams = parsePaginationParams(req.query, ['dueDate', 'maxMarks', 'createdAt']);
     const schoolId = req.user!.schoolId!;
 
     const where: any = { schoolId };
     if (classId) where.classId = classId;
     if (subjectId) where.subjectId = subjectId;
+
+    let parentChildIds: string[] = [];
+    if (req.user!.role === "PARENT") {
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: req.user!.id, schoolId },
+        include: { students: { select: { id: true, sectionId: true } } },
+      });
+      if (!guardian) {
+        return res.status(403).json({ success: false, error: "Guardian profile not found" });
+      }
+      parentChildIds = guardian.students.map((child) => child.id);
+      if (studentId && !parentChildIds.includes(studentId)) {
+        return res.status(403).json({ success: false, error: "Access denied to this child" });
+      }
+      const selectedChildren = studentId
+        ? guardian.students.filter((child) => child.id === studentId)
+        : guardian.students;
+      const sectionIds = [...new Set(selectedChildren.map((child) => child.sectionId).filter((id): id is string => Boolean(id)))];
+      const sections = sectionIds.length
+        ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { classId: true } })
+        : [];
+      const classIds = [...new Set(sections.map((section) => section.classId))];
+      if (classId && !classIds.includes(classId)) {
+        return res.status(403).json({ success: false, error: "Access denied to this class" });
+      }
+      if (classIds.length === 0) {
+        return res.json({ success: true, data: [] });
+      }
+      where.classId = classId || { in: classIds };
+      where.isPublished = true;
+    }
 
     if (req.user!.role === "STUDENT") {
       const studentIdFromToken = (req.user as any).studentId;
@@ -33,6 +64,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
       where,
       {
         attachments: true,
+        subjectRef: { select: { id: true, name: true } },
         submissions: {
           where: req.user!.role === "STUDENT" ? { studentId: (req.user as any).studentId } : undefined,
           select: { id: true, studentId: true, status: true, isLate: true, marksObtained: true, grade: true }

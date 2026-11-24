@@ -25,14 +25,14 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _validateIdentifier(String value) {
     final trimmed = value.trim();
     if (trimmed.contains('@')) {
-      return RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(trimmed)
+      return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(trimmed)
           ? null : 'Enter a valid email address.';
     }
-    final digits = trimmed.replaceAll(RegExp(r'\\D'), '');
+    final digits = trimmed.replaceAll(RegExp(r'\D'), '');
     final phone = digits.length == 10 ? digits :
         digits.length == 12 && digits.startsWith('91') ? digits.substring(2) :
         digits.length == 11 && digits.startsWith('0') ? digits.substring(1) : '';
-    return RegExp(r'^[6-9]\\d{9}$').hasMatch(phone)
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(phone)
         ? null : 'Enter your registered 10-digit Indian mobile number.';
   }
 

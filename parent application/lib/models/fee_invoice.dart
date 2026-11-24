@@ -1,5 +1,6 @@
 class FeeInvoice {
   final String id;
+  final String studentId;
   final String title;
   final String studentName;
   final String admissionNumber;
@@ -9,7 +10,7 @@ class FeeInvoice {
   final DateTime? dueDate;
 
   const FeeInvoice({
-    required this.id, required this.title, required this.studentName,
+    required this.id, required this.studentId, required this.title, required this.studentName,
     required this.admissionNumber, required this.amount, required this.remainingAmount,
     required this.status, this.dueDate,
   });
@@ -19,6 +20,7 @@ class FeeInvoice {
     double number(dynamic value) => double.tryParse((value ?? '0').toString()) ?? 0;
     return FeeInvoice(
       id: (json['id'] ?? '').toString(),
+      studentId: (student['id'] ?? json['studentId'] ?? '').toString(),
       title: (json['type'] ?? json['title'] ?? json['feeHead'] ?? 'School fee').toString(),
       studentName: (student['name'] ?? '').toString(),
       admissionNumber: (student['admissionNo'] ?? '').toString(),

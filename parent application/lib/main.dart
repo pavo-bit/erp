@@ -1,43 +1,131 @@
 import 'package:flutter/material.dart';
+import 'core/services/api_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/theme/app_theme.dart';
+import 'models/student_model.dart';
 import 'models/user_model.dart';
+import 'screens/app_shell.dart';
 import 'screens/login_screen.dart';
-import 'screens/dashboard_screen.dart';
+import 'screens/signed_out_screen.dart';
+import 'screens/splash_screen.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Check existing session
-  final token = await StorageService.getToken();
-  final userJson = await StorageService.getUser();
-
-  ParentUser? initialUser;
-  if (token != null && token.isNotEmpty && userJson != null) {
-    try {
-      initialUser = ParentUser.fromJson(userJson);
-    } catch (_) {
-      initialUser = null;
-    }
-  }
-
-  runApp(SSVMParentApp(initialUser: initialUser));
+  runApp(const SSVMParentApp());
 }
 
 class SSVMParentApp extends StatelessWidget {
-  final ParentUser? initialUser;
+  const SSVMParentApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'SSVM Family',
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.lightTheme,
+    home: const AppBootstrap(),
+  );
+}
 
-  const SSVMParentApp({super.key, this.initialUser});
+class AppBootstrap extends StatefulWidget {
+  const AppBootstrap({super.key});
+  @override
+  State<AppBootstrap> createState() => _AppBootstrapState();
+}
+
+class _AppBootstrapState extends State<AppBootstrap> {
+  bool _loading = true;
+  bool _signedOut = false;
+  ParentUser? _user;
+  StudentModel? _selectedStudent;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  List<StudentModel> _parseChildren(dynamic payload) {
+    dynamic items = payload;
+    if (items is Map && items['data'] is List) items = items['data'];
+    if (items is! List) return [];
+    return items.whereType<Map>()
+      .map((item) => StudentModel.fromJson(Map<String, dynamic>.from(item)))
+      .where((student) => student.id.isNotEmpty)
+      .toList();
+  }
+
+  Future<void> _restoreSession() async {
+    final minimumSplash = Future<void>.delayed(const Duration(milliseconds: 1350));
+    ParentUser? restored;
+    StudentModel? selected;
+    try {
+      final profile = await ApiService.restoreParentSession();
+      if (profile != null) {
+        final children = _parseChildren(await ApiService.get('/guardians/me/students'));
+        restored = ParentUser.fromJson(profile, linkedStudents: children);
+        await StorageService.saveUser(restored.toJson());
+        if (restored.students.isNotEmpty) {
+          final savedId = await StorageService.getSelectedStudentId();
+          final matching = restored.students.where((child) => child.id == savedId).toList();
+          selected = matching.isNotEmpty ? matching.first : restored.students.first;
+        }
+      }
+    } catch (_) {
+      restored = null;
+      selected = null;
+    }
+    await minimumSplash;
+    if (!mounted) return;
+    setState(() {
+      _user = restored;
+      _selectedStudent = selected;
+      _loading = false;
+    });
+  }
+
+  Future<void> _onAuthenticated(Map<String, dynamic> profile) async {
+    final children = _parseChildren(await ApiService.get('/guardians/me/students'));
+    final user = ParentUser.fromJson(profile, linkedStudents: children);
+    await StorageService.saveUser(user.toJson());
+    StudentModel? selected;
+    if (user.students.isNotEmpty) {
+      final savedId = await StorageService.getSelectedStudentId();
+      final matching = user.students.where((child) => child.id == savedId).toList();
+      selected = matching.isNotEmpty ? matching.first : user.students.first;
+      await StorageService.saveSelectedStudentId(selected.id);
+    }
+    if (!mounted) return;
+    setState(() {
+      _user = user;
+      _selectedStudent = selected;
+      _signedOut = false;
+    });
+  }
+
+  Future<void> _logout() async {
+    await ApiService.logout();
+    if (!mounted) return;
+    setState(() {
+      _user = null;
+      _selectedStudent = null;
+      _signedOut = true;
+    });
+  }
+
+  void _selectStudent(StudentModel student) {
+    setState(() => _selectedStudent = student);
+    StorageService.saveSelectedStudentId(student.id);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SSVM Parent',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: initialUser != null
-          ? DashboardScreen(user: initialUser!)
-          : const LoginScreen(),
+    if (_loading) return const SplashScreen();
+    if (_signedOut) return SignedOutScreen(onSignIn: () => setState(() => _signedOut = false));
+    if (_user == null) return LoginScreen(onAuthenticated: _onAuthenticated);
+    return ParentAppShell(
+      user: _user!,
+      selectedStudent: _selectedStudent,
+      onStudentChanged: _selectStudent,
+      onLogout: _logout,
     );
   }
 }

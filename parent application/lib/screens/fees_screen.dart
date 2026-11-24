@@ -1,165 +1,108 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../core/services/api_service.dart';
 import '../core/theme/app_theme.dart';
 import '../models/student_model.dart';
+import '../models/fee_invoice.dart';
+import '../widgets/parent_components.dart';
 
-class FeesScreen extends StatelessWidget {
-  final StudentModel student;
+class FeesScreen extends StatefulWidget {
+  final StudentModel? selectedStudent;
+  const FeesScreen({super.key, this.selectedStudent});
+  @override
+  State<FeesScreen> createState() => _FeesScreenState();
+}
 
-  const FeesScreen({super.key, required this.student});
+class _FeesScreenState extends State<FeesScreen> {
+  late Future<List<FeeInvoice>> _future;
+  @override
+  void initState() { super.initState(); _future = _load(); }
+  @override
+  void didUpdateWidget(covariant FeesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedStudent?.id != widget.selectedStudent?.id) _future = _load();
+  }
+
+  Future<List<FeeInvoice>> _load() async {
+    final result = await ApiService.get('/guardians/me/fees');
+    dynamic items = result;
+    if (items is Map && items['data'] is List) items = items['data'];
+    if (items is! List) return [];
+    return items.whereType<Map>().map((e) => FeeInvoice.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final hasDues = student.totalFeesPending > 0;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${student.fullName}\'s Fee Ledger'),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Outstanding balance banner
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: hasDues ? AppTheme.primaryOrangeSoft : const Color(0xFFECFDF5),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: hasDues ? AppTheme.primaryOrange.withOpacity(0.3) : const Color(0xFFA7F3D0),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hasDues ? 'OUTSTANDING DUES' : 'ALL DUES SETTLED',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: hasDues ? AppTheme.primaryOrangeDeep : const Color(0xFF047857),
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    hasDues ? '₹${student.totalFeesPending.toStringAsFixed(2)}' : '₹0.00',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: hasDues ? AppTheme.inkPrimary : const Color(0xFF047857),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    hasDues
-                        ? 'Due date is the 10th of every calendar month.'
-                        : 'No pending tuition or activity fees for this academic quarter.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: hasDues ? AppTheme.inkSecondary : const Color(0xFF065F46),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            const Text(
-              'FEE INVOICES & RECEIPTS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.inkSecondary,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            _buildInvoiceItem(
-              title: 'Quarter 2 Tuition Fee',
-              invoiceNo: 'INV-2026-Q2-089',
-              amount: '₹14,500.00',
-              status: 'PAID',
-              date: 'Paid on 05 Oct 2026',
-              receipt: 'REC-SSVM-4412',
-            ),
-            _buildInvoiceItem(
-              title: 'Quarter 1 Tuition Fee',
-              invoiceNo: 'INV-2026-Q1-012',
-              amount: '₹14,500.00',
-              status: 'PAID',
-              date: 'Paid on 08 Jul 2026',
-              receipt: 'REC-SSVM-2981',
-            ),
-            _buildInvoiceItem(
-              title: 'Annual Activity & Sports Fee',
-              invoiceNo: 'INV-2026-ACT-004',
-              amount: '₹3,200.00',
-              status: 'PAID',
-              date: 'Paid on 15 Jun 2026',
-              receipt: 'REC-SSVM-1876',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInvoiceItem({
-    required String title,
-    required String invoiceNo,
-    required String amount,
-    required String status,
-    required String date,
-    required String receipt,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderLight),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.inkPrimary)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(status, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF047857))),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(invoiceNo, style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary)),
-              Text(amount, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.inkPrimary)),
-            ],
-          ),
-          const Divider(height: 20, color: AppTheme.borderLight),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(date, style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary)),
-              Text('Receipt: $receipt', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryOrange)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RefreshIndicator(
+    color: AppTheme.forest,
+    onRefresh: () async { setState(() => _future = _load()); await _future; },
+    child: FutureBuilder<List<FeeInvoice>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) return const LoadingState();
+        if (snapshot.hasError) return ListView(children: [
+          ErrorState(message: snapshot.error is ApiException ? (snapshot.error as ApiException).message : 'Fee information could not be loaded.',
+            onRetry: () => setState(() => _future = _load())),
+        ]);
+        final all = snapshot.data ?? [];
+        final student = widget.selectedStudent;
+        final invoices = student == null ? all : all.where((fee) =>
+          fee.studentId == student.id).toList();
+        final pending = invoices.where((fee) => !['PAID', 'CANCELLED'].contains(fee.status)).toList();
+        final outstanding = pending.fold<double>(0, (sum, fee) => sum + fee.remainingAmount);
+        final paid = invoices.where((fee) => fee.status == 'PAID').fold<double>(0, (sum, fee) => sum + fee.amount);
+        return ListView(padding: const EdgeInsets.all(18), children: [
+          const Text('Fees & payments', style: TextStyle(fontSize: 23, color: AppTheme.forestDeep, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          Text(student == null ? 'Guardian fee overview' : student.fullName,
+            style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 11)),
+          const SizedBox(height: 18),
+          ParentCard(color: outstanding > 0 ? AppTheme.amberSoft : AppTheme.greenSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(outstanding > 0 ? 'OUTSTANDING BALANCE' : 'NO OUTSTANDING BALANCE REPORTED',
+              style: TextStyle(color: outstanding > 0 ? AppTheme.amber : AppTheme.green, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text('₹${outstanding.toStringAsFixed(2)}',
+              style: TextStyle(color: outstanding > 0 ? AppTheme.ink : AppTheme.green, fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: -1)),
+            const SizedBox(height: 5),
+            Text('Paid invoices: ₹${paid.toStringAsFixed(2)}  ·  ${pending.length} pending item(s)',
+              style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 11)),
+          ])),
+          const SizedBox(height: 18),
+          const SectionHeading('Invoices & receipts'),
+          if (invoices.isEmpty)
+            const EmptyState(icon: Icons.receipt_long_outlined, title: 'No fee records found',
+              message: 'No invoices were returned for this parent or selected child.')
+          else
+            ...invoices.map((fee) {
+              final statusColor = fee.status == 'PAID' ? AppTheme.green : fee.status == 'OVERDUE' ? AppTheme.coral : AppTheme.amber;
+              final statusTint = fee.status == 'PAID' ? AppTheme.greenSoft : fee.status == 'OVERDUE' ? AppTheme.coralSoft : AppTheme.amberSoft;
+              return Padding(padding: const EdgeInsets.only(bottom: 10), child: ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(fee.title, style: const TextStyle(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w800))),
+                  StatusPill(fee.status, color: statusColor, background: statusTint),
+                ]),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(fee.studentName, style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10))),
+                  Text('₹${fee.amount.toStringAsFixed(2)}', style: const TextStyle(color: AppTheme.ink, fontSize: 15, fontWeight: FontWeight.w900)),
+                ]),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Icon(Icons.event_outlined, size: 14, color: AppTheme.mutedInk), const SizedBox(width: 5),
+                  Expanded(child: Text(fee.dueDate == null ? 'Due date not provided' : 'Due ${DateFormat('d MMM yyyy').format(fee.dueDate!)}',
+                    style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 10))),
+                  if (fee.remainingAmount > 0) Text('₹${fee.remainingAmount.toStringAsFixed(2)} due',
+                    style: const TextStyle(color: AppTheme.amber, fontSize: 10, fontWeight: FontWeight.w800)),
+                ]),
+              ])));
+            }),
+          const SizedBox(height: 12),
+          ParentCard(color: AppTheme.blueSoft, child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.info_outline_rounded, color: AppTheme.blue, size: 18), SizedBox(width: 10),
+            Expanded(child: Text('This screen shows the guardian fee ledger. The approved Android payment-channel policy is still an open ERP decision, so payments are not initiated from this app yet.',
+              style: TextStyle(color: AppTheme.secondaryInk, fontSize: 11, height: 1.45))),
+          ])),
+        ]);
+      },
+    ),
+  );
 }

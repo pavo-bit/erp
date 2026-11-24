@@ -15,6 +15,8 @@ router.get("/", optionalAuth, async (req: AuthRequest, res: Response) => {
     const isContentAdmin = req.user && ["SUPER_ADMIN", "ERP_ADMIN", "WEBSITE_ADMIN"].includes(req.user.role);
     if (!isContentAdmin) where.status = "PUBLISHED";
     else if (status) where.status = status;
+    // Parent sessions are school-scoped; never return another tenant's circulars.
+    if (req.user?.role === "PARENT") where.schoolId = req.user.schoolId;
     if (category) where.category = category;
     if (search) where.title = { contains: search };
 

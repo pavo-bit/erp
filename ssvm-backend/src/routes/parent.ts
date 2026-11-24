@@ -63,11 +63,15 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
 
     // Latest result
     const latestMark = await prisma.studentMark.findFirst({
-      where: { studentId: sid },
+      where: {
+        studentId: sid,
+        examSubject: { exam: { schoolId, isPublished: true, isArchived: false } },
+      },
+      include: { examSubject: { include: { exam: { select: { name: true } } } } },
       orderBy: { createdAt: "desc" },
     });
     const latestResult = latestMark
-      ? { score: latestMark.marksObtained, examTitle: null }
+      ? { score: latestMark.marksObtained, examTitle: latestMark.examSubject?.exam?.name ?? null }
       : null;
 
     const recentAttendances = await prisma.attendance.findMany({
@@ -99,6 +103,99 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Server error";
     res.status(500).json({ success: false, error: msg });
+  }
+});
+
+
+// Parent-scoped published results. Only marks belonging to a linked child and
+// exams explicitly published by the school are returned.
+router.get("/children/:studentId/results", authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = (req as { user?: { id: string; role: string; schoolId?: string | null } }).user;
+    if (!user) return res.status(401).json({ success: false, error: "Unauthorized" });
+    const studentId = req.params.studentId as string;
+    const schoolId = user.schoolId;
+    if (user.role === "PARENT") {
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: user.id, schoolId: schoolId ?? undefined },
+        include: { students: { select: { id: true } } },
+      });
+      if (!guardian?.students.some((child) => child.id === studentId)) {
+        return res.status(403).json({ success: false, error: "Access denied to this child" });
+      }
+    } else if (user.role !== "SUPER_ADMIN" && user.role !== "ERP_ADMIN") {
+      return res.status(403).json({ success: false, error: "Forbidden" });
+    }
+
+    const marks = await prisma.studentMark.findMany({
+      where: {
+        studentId,
+        examSubject: { exam: { schoolId: schoolId ?? undefined, isPublished: true, isArchived: false } },
+      },
+      include: {
+        examSubject: {
+          include: {
+            exam: { select: { id: true, name: true, startDate: true, endDate: true } },
+            subject: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ success: true, data: marks });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Server error";
+    res.status(500).json({ success: false, error: message });
+  }
+});
+
+// Parent-scoped timetable for one linked child.
+router.get("/children/:studentId/timetable", authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = (req as { user?: { id: string; role: string; schoolId?: string | null } }).user;
+    if (!user) return res.status(401).json({ success: false, error: "Unauthorized" });
+    const studentId = req.params.studentId as string;
+    const schoolId = user.schoolId;
+    if (user.role === "PARENT") {
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: user.id, schoolId: schoolId ?? undefined },
+        include: { students: { select: { id: true } } },
+      });
+      if (!guardian?.students.some((child) => child.id === studentId)) {
+        return res.status(403).json({ success: false, error: "Access denied to this child" });
+      }
+    } else if (user.role !== "SUPER_ADMIN" && user.role !== "ERP_ADMIN") {
+      return res.status(403).json({ success: false, error: "Forbidden" });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: { id: studentId, schoolId: schoolId ?? undefined },
+      select: { id: true, sectionId: true },
+    });
+    if (!student) return res.status(404).json({ success: false, error: "Student not found" });
+    if (!student.sectionId) return res.json({ success: true, data: [] });
+
+    const timetable = await prisma.timetable.findMany({
+      where: { schoolId: schoolId ?? undefined, sectionId: student.sectionId },
+      include: {
+        slots: {
+          orderBy: { period: "asc" },
+          include: {
+            teacherSubjectAssignment: {
+              include: {
+                subject: { select: { name: true } },
+                teacher: { include: { user: { select: { name: true } } } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { day: "asc" },
+    });
+    res.json({ success: true, data: timetable });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Server error";
+    res.status(500).json({ success: false, error: message });
   }
 });
 

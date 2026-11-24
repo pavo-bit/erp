@@ -1,109 +1,72 @@
-# SSVM ERP — Dedicated Parent Companion Android Application
+# SSVM Family — Parent Android Application
 
-Official Flutter-based companion Android application for SSVM ERP parents and guardians.
+Official Flutter companion application for SSVM ERP parents and guardians.
 
----
+## Project identity
 
-## 1. Overview & Capabilities
+- Flutter package: \`ssvm_parent_app\`
+- Android application ID: \`org.ssvm.parent\`
+- Existing Android Gradle project and package identity are preserved.
+- The app uses the shared SSVM ERP REST API, not direct ERP Admin or PostgreSQL access.
 
-The Parent Android Application connects to the SSVM ERP REST API and provides parents with:
-- **Parent Account Authentication**: Login with session persistence, role verification, and auto-login.
-- **Multi-Child Switcher**: Easily switch between enrolled children (e.g., `Aarav Sharma`) with persistent state.
-- **Attendance Monitoring**: Real-time roll-call stats, monthly attendance percentage, presence breakdown, and leave records.
-- **Fee Ledger & Payments**: View fee breakdown, paid receipts, dues, and integration hooks for payment settlement.
-- **Academics & Gradebook**: Exam term reports, subject-wise marks, ranks, and performance indicators.
-- **Circulars & Notices**: Push notices, official circulars, event announcements, and holiday schedules.
+## Current experience
 
----
+- Animated SSVM Family splash screen.
+- Parent sign-in using registered Indian mobile number or email and password.
+- Authenticator TOTP/recovery-code verification when account MFA is enabled.
+- Secure session restoration using Android encrypted storage.
+- Family selector for verified linked children.
+- Home Personal Board, Favourite Menu, dashboard actions and published school updates.
+- Attendance calendar, guardian fee ledger, homework, published results, timetable, notices, transport, behaviour, private messaging, profile/settings and secure sign-out.
+- Loading, error and honest empty states rather than fabricated school records.
 
-## 2. Directory Structure
+## Run on Android emulator
 
-```
-parent application/
-├── .metadata                  # Flutter project metadata
-├── .gitignore                 # Flutter & Android ignore definitions
-├── analysis_options.yaml      # Dart analysis and linter rules
-├── pubspec.yaml               # Flutter package configuration & dependencies
-├── README.md                  # This documentation
-├── android/                   # Native Android platform shell
-│   ├── build.gradle           # Root Gradle build script
-│   ├── settings.gradle        # Gradle project settings
-│   └── app/
-│       ├── build.gradle       # App module Gradle build (compileSdk 34, minSdk 21)
-│       └── src/main/
-│           ├── AndroidManifest.xml # Android permissions and activity
-│           ├── kotlin/org/ssvm/parent/MainActivity.kt # Main Flutter activity
-│           └── res/           # Android resources, styles, launch screen
-└── lib/                       # Flutter Application Source Code
-    ├── main.dart              # App bootstrap and authentication router
-    ├── core/
-    │   ├── config/            # API endpoints & network config
-    │   ├── services/          # HTTP client & secure storage services
-    │   └── theme/             # SSVM ERP design system & colors
-    ├── models/                # Typed data models (User, Student, Attendance, Fee, Academics)
-    ├── widgets/               # Reusable UI components (Child switcher, Metric cards)
-    └── screens/               # App screens (Login, Dashboard, Attendance, Fees, Academics, Notices)
-```
+From the repository root:
 
----
-
-## 3. Environment Setup & Prerequisites
-
-### Step 1: Install Flutter SDK (if not already installed)
-1. Download Flutter SDK for Windows from [flutter.dev](https://docs.flutter.dev/get-started/install/windows).
-2. Extract the zip file (e.g., to `C:\src\flutter`).
-3. Add `C:\src\flutter\bin` to your Windows user or system `PATH` environment variable.
-4. Verify installation in PowerShell:
-   ```bash
-   flutter doctor
-   ```
-
-### Step 2: Install Android Studio / Android SDK
-1. Install [Android Studio](https://developer.android.com/studio).
-2. Through Android Studio SDK Manager, ensure:
-   - Android SDK Command-line Tools
-   - Android SDK Platform-Tools
-   - Android 14.0 (API 34) SDK Platform
-
----
-
-## 4. Running the Application
-
-### 1. Install Dependencies
-Navigate to the `parent application` directory and fetch Dart packages:
-```bash
+\`\`\`bash
 cd "parent application"
 flutter pub get
-```
-
-### 2. Configure Backend API Endpoint
-Edit `lib/core/config/api_config.dart` to match your target environment:
-- **Android Emulator**: `http://10.0.2.2:5000/api/v1` (Default)
-- **Physical Device**: `http://<YOUR_COMPUTER_LAN_IP>:5000/api/v1`
-- **Web / Desktop**: `http://localhost:5000/api/v1`
-
-### 3. Launch the App
-Start an Android emulator or connect an Android device with USB debugging enabled, then run:
-```bash
 flutter run
-```
+\`\`\`
 
----
+Default API endpoint: \`http://10.0.2.2:5000/api/v1\`.
 
-## 5. Default Demo Credentials
-- **Email:** `parent@ssvm-cuttack.org`
-- **Password:** `Password@123`
-- **Linked Student:** `Aarav Sharma` (Class 10-A, Roll: 101)
+## Run on a physical Android device
 
-*(A quick-fill button is available directly on the login screen for one-tap sign-in).*
+The phone and development computer must be on a reachable network. Pass the development computer's LAN address:
 
----
+\`\`\`bash
+flutter run --dart-define=API_BASE_URL=http://192.168.x.x:5000/api/v1
+\`\`\`
 
-## 6. Building Production Release APK
+Use the actual LAN IP and ensure the backend is listening on the appropriate interface and firewall allows access. The emulator-only \`10.0.2.2\` address does not work on physical phones.
 
-To generate a standalone release APK:
-```bash
-flutter build apk --release
-```
-The output APK will be generated at:
-`parent application/build/app/outputs/flutter-apk/app-release.apk`
+For production, configure an HTTPS endpoint:
+
+\`\`\`bash
+flutter build apk --release --dart-define=API_BASE_URL=https://<your-erp-api-host>/api/v1
+\`\`\`
+
+## Authentication
+
+The backend issues the audience-specific cookies \`school_access_token\` and \`school_refresh_token\`, not a JSON access-token field. The app captures the cookies, stores them using Android encrypted storage, uses the access token as a Bearer credential for regular calls, and sends the refresh cookie to the existing refresh/logout routes.
+
+Mobile login is registered mobile number + password. When account MFA is enabled, the app asks for the configured authenticator code or recovery code. SMS OTP delivery is not implemented.
+
+## Functional boundaries
+
+- Fee balances and invoices are visible from the guardian fee ledger. Direct in-app payment is disabled until the ERP owner approves the Android payment-channel policy; this app does not invent a second payment flow.
+- Parent leave submission is not an authorised backend workflow yet. The attendance screen explains the school-office route.
+- Live bus location is not presented unless the allocated vehicle has actual GPS telemetry.
+- Messaging can be read where the parent is a thread participant; message sending is not enabled in this first mobile release.
+
+## Local verification
+
+\`\`\`bash
+flutter analyze
+flutter test
+flutter build apk --debug
+\`\`\`
+
+Do not commit \`local.properties\`, credentials, signing keys, build outputs or generated dependencies.

@@ -21,13 +21,29 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     if (req.user!.schoolId) where.schoolId = req.user!.schoolId;
     if (req.user!.branchId) where.branchId = req.user!.branchId;
 
-    // If STUDENT, force studentId filter to their own record
+    // STUDENT can only see their own invoices.
     if (req.user!.role === "STUDENT") {
       const studentIdFromToken = req.user?.studentId;
       if (!studentIdFromToken) {
         return res.status(400).json({ success: false, error: 'Student ID not found in token' });
       }
       where.studentId = studentIdFromToken;
+    }
+
+    // PARENT can only see invoices for students linked to their guardian profile.
+    if (req.user!.role === "PARENT") {
+      const guardian = await prisma.guardian.findFirst({
+        where: { userId: req.user!.id, schoolId: req.user!.schoolId || undefined },
+        include: { students: { select: { id: true } } },
+      });
+      if (!guardian) {
+        return res.status(403).json({ success: false, error: "Guardian profile not found" });
+      }
+      const linkedStudentIds = guardian.students.map((child) => child.id);
+      if (studentId && !linkedStudentIds.includes(studentId)) {
+        return res.status(403).json({ success: false, error: "Access denied to this child" });
+      }
+      where.studentId = studentId ? studentId : { in: linkedStudentIds };
     }
 
     const result = await paginatedQuery(

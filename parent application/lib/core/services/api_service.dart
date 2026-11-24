@@ -25,7 +25,7 @@ class ApiService {
     headers: const {'Accept': 'application/json'},
     contentType: Headers.jsonContentType,
   ));
-  static bool _refreshing = false;
+  static Future<bool>? _refreshFuture;
 
   static Map<String, dynamic> _map(dynamic value) {
     if (value is Map<String, dynamic>) return value;
@@ -157,9 +157,17 @@ class ApiService {
     return _map(_unwrap(response.data));
   }
 
-  static Future<bool> refreshSession() async {
-    if (_refreshing) return false;
-    _refreshing = true;
+  static Future<bool> refreshSession() {
+    final activeRefresh = _refreshFuture;
+    if (activeRefresh != null) return activeRefresh;
+    final refreshOperation = _performRefresh();
+    _refreshFuture = refreshOperation;
+    return refreshOperation.whenComplete(() {
+      if (identical(_refreshFuture, refreshOperation)) _refreshFuture = null;
+    });
+  }
+
+  static Future<bool> _performRefresh() async {
     try {
       final refresh = await StorageService.getRefreshToken();
       if (refresh == null || refresh.isEmpty) return false;
@@ -171,8 +179,6 @@ class ApiService {
     } catch (_) {
       await StorageService.clearSession();
       return false;
-    } finally {
-      _refreshing = false;
     }
   }
 

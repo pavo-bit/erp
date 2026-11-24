@@ -29,7 +29,7 @@ router.get("/me/students", async (req: AuthRequest, res: Response) => {
     const students = await prisma.student.findMany({
       where: { guardianId: guardian.id, schoolId },
       include: {
-        sectionRef: true // removed class include because it's not present or wrong type
+        sectionRef: { include: { class: true } }
       }
     });
 

@@ -1468,17 +1468,19 @@ router.get('/allocations', authenticate, requireModule('TRANSPORT'), async (req:
     if (user.role === Role.PARENT) {
       const guardian = await prisma.guardian.findFirst({
         where: {
-          OR: [
-            { userId: (user as any).userId || (user as any).id },
-            { primaryEmail: (user as any).email || '' },
-          ],
+          userId: user.id,
+          schoolId: schoolId || undefined,
         },
         include: { students: { select: { id: true } } },
       });
 
-      const allowedStudentIds = guardian?.students.map((s) => s.id) || [];
+      if (!guardian) {
+        res.status(403).json({ success: false, error: 'Guardian profile not found' });
+        return;
+      }
+      const allowedStudentIds = guardian.students.map((s) => s.id);
       if (studentId) {
-        if (!allowedStudentIds.includes(studentId) && allowedStudentIds.length > 0) {
+        if (!allowedStudentIds.includes(studentId)) {
           res.status(403).json({ success: false, error: 'Unauthorized to view this student allocation' });
           return;
         }
