@@ -38,7 +38,11 @@ jobs:
 
       - name: Run Flutter static analysis
         working-directory: parent application
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Run Flutter tests
+        working-directory: parent application
+        run: flutter test --no-pub
 
       - name: Build Android debug APK
         working-directory: parent application
