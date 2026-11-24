@@ -7,20 +7,27 @@ import { apiCall } from "@/lib/api-hooks";
 import { TrendingUp, Award, CalendarClock, BookOpen } from "lucide-react";
 
 export default function DashboardOverview() {
-  const { user, selectedStudentId } = useAuth();
+  const { user, selectedStudentId, setSelectedStudentId } = useAuth();
+  const activeStudentId = selectedStudentId || user?.guardian?.students?.[0]?.id;
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!selectedStudentId && user?.guardian?.students?.[0]?.id) {
+      setSelectedStudentId(user.guardian.students[0].id);
+    }
+  }, [selectedStudentId, user, setSelectedStudentId]);
+
+  useEffect(() => {
     async function fetchChildStats() {
-      if (!selectedStudentId) return;
+      if (!activeStudentId) return;
       setLoading(true);
       try {
         const [attendanceRes, invoiceRes, assignmentRes, resultRes] = await Promise.all([
-          apiCall(`/api/v1/attendance?studentId=${selectedStudentId}&limit=10`).catch(() => []),
-          apiCall(`/api/v1/invoices?studentId=${selectedStudentId}&status=PENDING`).catch(() => []),
-          apiCall(`/api/v1/assignments?studentId=${selectedStudentId}`).catch(() => []),
-          apiCall(`/api/v1/results?studentId=${selectedStudentId}`).catch(() => [])
+          apiCall(`/api/v1/attendance?studentId=${activeStudentId}&limit=10`).catch(() => []),
+          apiCall(`/api/v1/invoices?studentId=${activeStudentId}&status=PENDING`).catch(() => []),
+          apiCall(`/api/v1/assignments?studentId=${activeStudentId}`).catch(() => []),
+          apiCall(`/api/v1/results?studentId=${activeStudentId}`).catch(() => [])
         ]);
 
         const attendances = (Array.isArray(attendanceRes) ? attendanceRes : attendanceRes?.data) || [];
@@ -51,13 +58,13 @@ export default function DashboardOverview() {
       }
     }
     fetchChildStats();
-  }, [selectedStudentId]);
+  }, [activeStudentId]);
 
-  if (!selectedStudentId) {
+  if (!activeStudentId) {
     return <div className="text-center p-10 text-slate-500">No child records found.</div>;
   }
 
-  const child = user?.guardian?.students?.find(s => s.id === selectedStudentId);
+  const child = user?.guardian?.students?.find(s => s.id === activeStudentId) || user?.guardian?.students?.[0];
 
   return (
     <div className="space-y-8">

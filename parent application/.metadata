@@ -1,0 +1,14 @@
+version:
+  revision: "983220f86c2e308b476eb34f78314e3b7a8a1122"
+  channel: "stable"
+
+project_type: app
+
+migration:
+  platforms:
+    - platform: root
+      create_revision: 983220f86c2e308b476eb34f78314e3b7a8a1122
+      base_revision: 983220f86c2e308b476eb34f78314e3b7a8a1122
+    - platform: android
+      create_revision: 983220f86c2e308b476eb34f78314e3b7a8a1122
+      base_revision: 983220f86c2e308b476eb34f78314e3b7a8a1122

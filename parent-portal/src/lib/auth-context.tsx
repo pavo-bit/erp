@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (userData.guardian?.students?.length) {
       setSelectedStudentId(userData.guardian.students[0].id);
     }
-    router.push("/dashboard");
+    window.location.assign("/dashboard");
   };
 
   const logout = async () => {
