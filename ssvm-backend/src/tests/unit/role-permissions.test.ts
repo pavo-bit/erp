@@ -8,8 +8,9 @@ import {
 
 describe("Staff role permission contract", () => {
   it("accepts only known module/action pairs", () => {
-    expect(normalizeStaffPermissions(["admissions.read", "library.update", "library.update"])).toEqual([
+    expect(normalizeStaffPermissions(["admissions.read", "library.read", "library.update", "library.update"])).toEqual([
       "admissions.read",
+      "library.read",
       "library.update",
     ]);
     expect(normalizeStaffPermissions(["hr.read"])).toBeNull();
