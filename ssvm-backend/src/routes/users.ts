@@ -123,7 +123,7 @@ router.get("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, r
 });
 
 // POST /api/users - Create new user
-router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
+router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
     const data = createUserSchema.parse(req.body);
     if (!req.user.schoolId) return res.status(400).json({ success: false, error: "School context required" });
@@ -189,7 +189,7 @@ router.post("/", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: R
 });
 
 // PUT /api/users/:id - Edit user
-router.put("/:id", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
+router.put("/:id", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
     const data = updateUserSchema.parse(req.body);
     const userId = req.params.id;
@@ -276,7 +276,7 @@ router.post("/:id/temporary-password", authenticate, requireDirectRole("ERP_ADMI
 });
 
 // PUT /api/users/:id/status - Disable/Enable User
-router.put("/:id/status", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
+router.put("/:id/status", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
     const { isActive } = req.body;
     if (typeof isActive !== "boolean") return res.status(400).json({ success: false, error: "isActive must be a boolean" });
@@ -300,7 +300,7 @@ router.put("/:id/status", authenticate, requireRole("ERP_ADMIN"), async (req: an
 });
 
 // PUT /api/users/:id/reset-password - Issue a secure password setup token
-router.put("/:id/reset-password", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
+router.put("/:id/reset-password", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
     const schoolId = req.user.schoolId;
     if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });

@@ -120,7 +120,7 @@ router.put("/:id", async (req: AuthRequest, res: Response) => {
   if (!parsed.success) return res.status(400).json({ success: false, error: parsed.error.flatten() });
   const permissions = normalizeStaffPermissions(parsed.data.permissions);
   if (!permissions) return res.status(400).json({ success: false, error: "One or more permissions are not supported" });
-  const existing = await prisma.permissionGroup.findFirst({ where: { id: req.params.id, schoolId } });
+  const existing = await prisma.permissionGroup.findFirst({ where: { id: String(req.params.id), schoolId } });
   if (!existing || !existing.isActive) return res.status(404).json({ success: false, error: "Role not found" });
   const duplicate = await prisma.permissionGroup.findFirst({ where: { schoolId, name: parsed.data.name, NOT: { id: existing.id } } });
   if (duplicate) return res.status(409).json({ success: false, error: "A role with this name already exists" });
@@ -136,7 +136,7 @@ router.put("/:id", async (req: AuthRequest, res: Response) => {
 router.delete("/:id", async (req: AuthRequest, res: Response) => {
   const schoolId = req.user?.schoolId;
   if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
-  const role = await prisma.permissionGroup.findFirst({ where: { id: req.params.id, schoolId } });
+  const role = await prisma.permissionGroup.findFirst({ where: { id: String(req.params.id), schoolId } });
   if (!role) return res.status(404).json({ success: false, error: "Role not found" });
   if (role.isSystemRole) return res.status(409).json({ success: false, error: "Built-in roles cannot be deleted. You can edit their permissions." });
   const assignedCount = await prisma.user.count({ where: { schoolId, permissionGroupId: role.id } });

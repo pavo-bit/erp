@@ -5157,6 +5157,13 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
+      },
+      {
+        "relation": "assignedUsers",
+        "relatedModel": "User",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
       }
     ],
     "verification": "UNVERIFIED",
@@ -8926,6 +8933,17 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
+      },
+      {
+        "relation": "permissionGroup",
+        "relatedModel": "PermissionGroup",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "permissionGroupId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
       },
       {
         "relation": "approvedScholarships",
