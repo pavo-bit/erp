@@ -203,7 +203,10 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
       res.status(401).json({ success: false, error: "Invalid or expired pending token" }); return;
     }
 
-    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      include: { guardian: { include: { students: true } } },
+    });
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       res.status(400).json({ success: false, error: "2FA is not enabled for this user" }); return;
     }
