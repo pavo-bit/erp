@@ -8,7 +8,7 @@ export const loginSchema = z.object({
   email: z.string().trim().min(1, "Email or mobile number is required").max(254).refine(
     (value) => value.includes("@")
       ? z.string().email().safeParse(value).success
-      : /^[+\\d\\s().-]+$/.test(value) && value.replace(/\\D/g, "").length >= 10 && value.replace(/\\D/g, "").length <= 15,
+      : /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length >= 10 && value.replace(/\D/g, "").length <= 15,
     "Enter a valid email address or mobile number"
   ).transform((value) => value.includes("@") ? value.toLowerCase() : value),
   password: z.string().min(1, "Password is required"),
