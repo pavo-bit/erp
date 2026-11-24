@@ -150,6 +150,7 @@ The product includes one dedicated Parent Android App. It provides a mobile expe
 The application MUST:
 
 - Authenticate the parent/guardian account and resolve the authorised school context.
+- Support sign-in with the parent account's registered mobile number and password or registered email address and password. Mobile-number sign-in is limited to the Parent App and must resolve to exactly one active parent account; ambiguous matches must fail closed. Apply account lockout consistently across both sign-in identifiers. Where account MFA is enabled, complete the configured authenticator/recovery-code challenge before issuing the authenticated session.
 - Support a parent or guardian linked to more than one child, with an explicit child selector or equivalent clear context indicator.
 - Show only children for whom the authenticated guardian has an active, authorised relationship.
 - Provide access to permitted student information such as attendance, timetable, homework, assessments, published results, notices and school updates.
