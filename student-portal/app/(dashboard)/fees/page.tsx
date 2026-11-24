@@ -27,23 +27,28 @@ export default function FeesPage() {
   const handlePayNow = async (invoice: any) => {
     try {
       // Create Razorpay order
-      const orderResponse = await apiCall('/api/v1/payments/create-order', 'POST', {
+      const createRes: any = await apiCall('/api/v1/payments/create-order', 'POST', {
         invoiceId: invoice.id,
       });
+      const order = createRes?.data?.order || createRes?.order || createRes;
+      const transactionId = createRes?.data?.transactionId || createRes?.transactionId;
+      const publicKeyId = createRes?.data?.publicKeyId || createRes?.publicKeyId;
+      if (!publicKeyId) throw new Error('Payment gateway key is not configured');
 
 const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY,
-        amount: orderResponse.amount,
+        key: publicKeyId,
+        amount: order.amount,
         currency: 'INR',
         name: 'SSVM College Square',
         description: `Payment for ${invoice.description || 'Fee'}`,
-        order_id: orderResponse.id,
+        order_id: order.id,
         handler: async function (response: any) {
           try {
             const verifyResponse = await apiCall('/api/v1/payments/verify', 'POST', {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_signature: response.razorpay_signature,
+              transactionId,
             });
 
             toast('Payment successful!');

@@ -54,7 +54,7 @@ const grafanaProxy = createProxyMiddleware({
 });
 
 function requireMfaSession(req: AuthRequest, res: Response, next: () => void): void {
-  const isMfaVerified = req.user?.mfaVerified !== false;
+  const isMfaVerified = req.user?.mfaVerified === true;
   if (!isMfaVerified) {
     res.status(403).json({
       success: false,

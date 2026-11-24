@@ -65,10 +65,14 @@ export default function FeesPage() {
       const loaded = await loadRazorpay();
       if (!loaded) throw new Error("Razorpay SDK failed to load");
 
-      const { order, transactionId } = await apiCall("/api/v1/payments/create-order", "POST", { feeId: invId });
+      const createRes: any = await apiCall("/api/v1/payments/create-order", "POST", { invoiceId: invId });
+      const order = createRes?.data?.order || createRes?.order;
+      const transactionId = createRes?.data?.transactionId || createRes?.transactionId;
+      const publicKeyId = createRes?.data?.publicKeyId || createRes?.publicKeyId;
+      if (!publicKeyId) throw new Error("Payment gateway key is not configured");
 
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY || "rzp_test_placeholder",
+        key: publicKeyId,
         amount: order.amount,
         currency: order.currency || "INR",
         name: "SSVM College Square",

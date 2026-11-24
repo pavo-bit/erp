@@ -1,0 +1,6 @@
+superadmin -
+college finance monitoring 
+way to integrate their razer pay system and way to reset password of thir erp system 
+
+implement totp
+setup graphana properly (check unit wise also with promethus)

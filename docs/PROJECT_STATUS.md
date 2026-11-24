@@ -184,3 +184,12 @@ Historical admission-specific documentation recorded 93/93 tests in an earlier r
 Reason: latest CI run passes backend, RLS, static checks, security scanning and all seven portal builds, but Playwright has five failures. The production database pre-check cannot run because its secret is absent. Live external integrations, deployment proof and backup/restore evidence remain incomplete.
 
 Change this decision only when relevant tasks have current, commit-specific evidence.
+
+## 9. Implementation progress (TOTP, recovery, payments, finance views, monitoring)
+
+- Phase 1 (TOTP): Implemented AES-256-GCM encrypted TOTP secrets, hashed one-time recovery codes with atomic consumption, replay protection, strict `mfaVerified === true` Grafana gate. Type-check passed; grafana-access tests 7/7 passed.
+- Phase 2 (Password recovery): Removed temporary-password reset flow; reset now issues hashed setup tokens and revokes sessions; Super Admin requires explicit target school; added forgot-password endpoint; fixed `revokedAt` filter bug; ERP Admin users page no longer references undefined `toast`.
+- Phase 4 (Razorpay): Raw request body capture added; provider verification failure now fails closed; create-order returns canonical contract with `publicKeyId`; legacy webhook route unified to canonical handler; payment portal/student/parent clients updated.
+- Phase 5 (Finance monitoring): Added migration fixing `school_aggregates_v` fan-out and outbox view columns.
+- Phase 6 (Monitoring): Added exporters, pinned images, localhost-bound admin ports, blackbox config, Prometheus scrape jobs.
+- Outstanding: real email delivery, Alertmanager destinations, live Razorpay credentials, production deployment proof remain blocked.

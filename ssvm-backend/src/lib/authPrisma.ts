@@ -282,8 +282,6 @@ export async function verifyUserMfaToken(
 
   // Privileged support access must fail closed unless the account has a
   // genuine enrolled TOTP factor. A numeric format check is not MFA.
-  // `twoFactorEnabled` governs the login challenge; step-up MFA for support
-  // sessions is validated against the enrolled secret independently.
   if (!user.twoFactorSecret) {
     return {
       success: false,
@@ -292,8 +290,16 @@ export async function verifyUserMfaToken(
     };
   }
 
+  let secret: string;
   try {
-    const verification = verifySync({ token: mfaCode, secret: user.twoFactorSecret });
+    const { decryptTotpSecret } = await import("./totp-crypto");
+    secret = decryptTotpSecret(user.twoFactorSecret);
+  } catch {
+    return { success: false, error: "Failed to decrypt MFA secret", code: "MFA_VERIFICATION_ERROR" };
+  }
+
+  try {
+    const verification = verifySync({ token: mfaCode, secret });
     if (!verification || !verification.valid) {
       return {
         success: false,

@@ -44,7 +44,7 @@ export default function UserManagement() {
       setIsModalOpen(false);
       fetchUsers();
     } catch (err) {
-      toast((err as Error).message);
+      setError((err as Error).message);
     }
   };
 
@@ -56,7 +56,13 @@ export default function UserManagement() {
 
   const handleResetPassword = async (id: string) => {
     if (!confirm("Are you sure you want to reset this user's password?")) return;
-    await apiCall(`/api/v1/users/${id}/reset-password`, "PUT");
+    try {
+      const res: any = await apiCall(`/api/v1/users/${id}/reset-password`, "PUT");
+      setError(null);
+      alert(res?.message || "Password reset link sent to the user's email.");
+    } catch (err) {
+      setError((err as Error).message);
+    }
   };
 
   const openNew = () => {

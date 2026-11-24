@@ -58,7 +58,7 @@ export async function issueTokenPair(
   res: Response,
   user: { id: string; email: string; role: string; name: string; schoolId?: string | null; branchId?: string | null },
   req: { ip?: string; headers: Record<string, unknown> },
-  options?: { family?: string; replacedBy?: string; audience?: "PLATFORM" | "SCHOOL" }
+  options?: { family?: string; replacedBy?: string; audience?: "PLATFORM" | "SCHOOL"; mfaVerified?: boolean }
 ): Promise<void> {
   // We will generate the access token later after session is resolved
 
@@ -150,6 +150,7 @@ export async function issueTokenPair(
     branchId: user.branchId,
     sid: sessionId,
     aud: audience,
+    mfaVerified: options?.mfaVerified === true,
   });
 
   // Audience-separated cookie architecture: only audience-scoped cookies are issued.
@@ -1008,6 +1009,46 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
     res.json({ success: true, data: { message: "Password changed successfully. Please log in again." } });
   } catch (e) {
     logger.error({ err: e }, "Change password error");
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+// POST /api/v1/auth/forgot-password - Neutral password recovery request
+router.post("/forgot-password", async (req: any, res: Response) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    // Neutral response regardless of account existence.
+    if (!email) {
+      res.json({ success: true, message: "If an account exists, a password setup link has been sent." });
+      return;
+    }
+
+    const authDb = getAuthPrisma();
+    const user = await authDb.user.findUnique({ where: { email } });
+    if (user && user.schoolId && user.isActive) {
+      const schoolId = user.schoolId;
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+      await runWithTenantDatabaseTransaction(schoolId, async (tx: any) => {
+        await tx.passwordSetupToken.updateMany({
+          where: { userId: user.id, usedAt: null, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        await tx.passwordSetupToken.create({
+          data: { schoolId, userId: user.id, tokenHash, expiresAt, createdBy: "SELF_SERVICE" },
+        });
+        await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
+
+      const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
+      await mailService.sendPasswordSetupEmail(user.email, link);
+    }
+
+    res.json({ success: true, message: "If an account exists, a password setup link has been sent." });
+  } catch (e) {
+    logger.error({ err: e }, "Forgot password error");
     res.status(500).json({ success: false, error: "Server error" });
   }
 });

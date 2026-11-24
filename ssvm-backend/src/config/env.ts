@@ -45,7 +45,10 @@ const envSchema = z.object({
   VAPID_EMAIL: z.string().optional(),
 
   // ─── 2FA (Phase 5) ───
-  TWO_FACTOR_ENCRYPTION_KEY: z.string().optional(),
+  TWO_FACTOR_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, "TWO_FACTOR_ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)")
+    .optional(),
 
   // ─── AWS S3 (Phase 14B) ───
   AWS_REGION: z.string().optional(),
@@ -98,6 +101,7 @@ function validateProductionSecrets(env: Env): void {
     { key: "RAZORPAY_KEY_SECRET", name: "Razorpay Key Secret" },
     { key: "RAZORPAY_WEBHOOK_SECRET", name: "Razorpay Webhook Secret" },
     { key: "FIELD_ENCRYPTION_KEY", name: "Field Encryption Key" },
+    { key: "TWO_FACTOR_ENCRYPTION_KEY", name: "Two-Factor Encryption Key" },
   ];
 
   for (const { key, name } of secretFields) {
@@ -114,6 +118,9 @@ function validateProductionSecrets(env: Env): void {
   }
 
   // Mandatory in production
+  if (!env.TWO_FACTOR_ENCRYPTION_KEY) {
+    errors.push("TWO_FACTOR_ENCRYPTION_KEY is required in production for TOTP secret encryption");
+  }
   if (!env.REDIS_URL) {
     errors.push("REDIS_URL is required in production for rate limiting, sessions, and caching");
   }

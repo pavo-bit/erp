@@ -26,7 +26,7 @@ describe("Block M4 — Grafana Hardening & Platform Access Suite", { timeout: 30
 
   beforeAll(async () => {
     // 1. Create Super Admin (Platform session)
-    const superAdminRes = await createTestUser(Role.SUPER_ADMIN);
+    const superAdminRes = await createTestUser(Role.SUPER_ADMIN, undefined, { mfaVerified: true });
     superAdminUserId = superAdminRes.user.id;
     platformSuperAdminToken = superAdminRes.token;
 

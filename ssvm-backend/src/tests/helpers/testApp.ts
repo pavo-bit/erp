@@ -34,7 +34,7 @@ export function getTestPrisma(): PrismaClient {
 
 import { generateAccessToken } from '../../lib/tokens';
 
-export async function createTestUser(role: Role = Role.ERP_ADMIN, schoolId?: string) {
+export async function createTestUser(role: Role = Role.ERP_ADMIN, schoolId?: string, options?: { mfaVerified?: boolean }) {
   const env = getEnv();
   const db = getTestPrisma();
   
@@ -77,10 +77,11 @@ export async function createTestUser(role: Role = Role.ERP_ADMIN, schoolId?: str
       branchId: null,
       sid: `sid-${Date.now()}`,
       impersonated: false,
+      mfaVerified: options?.mfaVerified,
     }).token;
   } catch (e) {
     if (env.ACCESS_TOKEN_PRIVATE_KEY) {
-      token = jwt.sign({ userId: user.id, role: user.role, schoolId: user.schoolId }, env.ACCESS_TOKEN_PRIVATE_KEY, {
+      token = jwt.sign({ userId: user.id, role: user.role, schoolId: user.schoolId, mfaVerified: options?.mfaVerified }, env.ACCESS_TOKEN_PRIVATE_KEY, {
         algorithm: 'RS256',
         expiresIn: '1h',
       });

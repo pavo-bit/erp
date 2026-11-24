@@ -228,33 +228,45 @@ router.put("/:id/status", authenticate, requireRole("ERP_ADMIN"), async (req: an
   }
 });
 
-// PUT /api/users/:id/reset-password - Reset password to temp
+// PUT /api/users/:id/reset-password - Issue a secure password setup token
 router.put("/:id/reset-password", authenticate, requireRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
-    const existing = await prisma.user.findUnique({ where: { id: req.params.id, schoolId: req.user.schoolId } });
+    const schoolId = req.user.schoolId;
+    if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
+
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id, schoolId } });
     if (!existing) return res.status(404).json({ success: false, error: "User not found" });
     if (isProtectedAccount(existing)) {
       return res.status(403).json({ success: false, error: "Protected account cannot be modified" });
     }
+    if (existing.role === "SUPER_ADMIN" || existing.role === "ERP_ADMIN") {
+      return res.status(404).json({ success: false, error: "User not found" });
+    }
 
-    const tempPassword = generateTempPassword();
-    const hashedPassword = await hashPassword(tempPassword);
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const target = await prisma.user.findFirst({ where: { id: req.params.id, schoolId: req.user.schoolId } });
-    if (!target || target.role === "SUPER_ADMIN" || target.role === "ERP_ADMIN") return res.status(404).json({ success: false, error: "User not found" });
-    const user = await prisma.user.update({
-      where: { id: req.params.id, schoolId: req.user.schoolId },
-      data: { passwordHash: hashedPassword, mustChangePassword: true, passwordChangedAt: new Date() },
-      select: { id: true, email: true }
+    await runWithTenantDatabaseTransaction(schoolId, async (tx: any) => {
+      await tx.passwordSetupToken.updateMany({
+        where: { userId: existing.id, usedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.passwordSetupToken.create({
+        data: { schoolId, userId: existing.id, tokenHash, expiresAt, createdBy: req.user.id },
+      });
+      await tx.refreshToken.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
     });
 
-    await prisma.refreshToken.updateMany({ where: { userId: user.id, isRevoked: false }, data: { isRevoked: true, revokedAt: new Date() } });
-    await logAudit(req.user.schoolId, req.user.id, "PASSWORD_RESET", "USER", user.id, { resetBy: req.user.email }, req);
+    const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
+    await mailService.sendPasswordSetupEmail(existing.email, link);
 
-    res.json({ 
-      success: true, 
-      data: { userId: user.id },
-      message: "Password reset. Password setup must be provisioned securely."
+    await logAudit(schoolId, req.user.id, "PASSWORD_RESET", "USER", existing.id, { resetBy: req.user.email }, req);
+
+    res.json({
+      success: true,
+      data: { userId: existing.id },
+      message: "Password reset. Password setup link sent to the user's email."
     });
   } catch (error) {
     console.error(error);
@@ -262,10 +274,16 @@ router.put("/:id/reset-password", authenticate, requireRole("ERP_ADMIN"), async 
   }
 });
 
-// POST /api/users/:id/password-setup - Issue a password setup token (ERP_ADMIN only, own school)
+// POST /api/users/:id/password-setup - Issue a password setup token
 router.post("/:id/password-setup", authenticate, requireDirectRole("SUPER_ADMIN", "ERP_ADMIN"), async (req: any, res: Response) => {
   try {
-    const schoolId = req.user.schoolId;
+    const schoolId = req.user.role === "SUPER_ADMIN"
+      ? (req.body?.schoolId || req.query?.schoolId)
+      : req.user.schoolId;
+    if (!schoolId || typeof schoolId !== "string") {
+      return res.status(400).json({ success: false, error: "Explicit target schoolId is required" });
+    }
+
     const existing = await prisma.user.findUnique({ where: { id: req.params.id, schoolId } });
     if (!existing) return res.status(404).json({ success: false, error: "User not found" });
 
@@ -273,30 +291,20 @@ router.post("/:id/password-setup", authenticate, requireDirectRole("SUPER_ADMIN"
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    // All passwordSetupToken operations must run inside a tenant transaction so RLS is satisfied
     await runWithTenantDatabaseTransaction(schoolId, async (tx: any) => {
-      // Revoke previous unused tokens for this user
       await tx.passwordSetupToken.updateMany({
         where: { userId: existing.id, usedAt: null, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-
       await tx.passwordSetupToken.create({
-        data: {
-          schoolId,
-          userId: existing.id,
-          tokenHash,
-          expiresAt,
-          createdBy: req.user.id,
-        },
+        data: { schoolId, userId: existing.id, tokenHash, expiresAt, createdBy: req.user.id },
       });
+      await tx.refreshToken.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } });
     });
 
     const link = `${process.env.FRONTEND_URL || "http://localhost:3000"}/set-password?token=${rawToken}`;
     await mailService.sendPasswordSetupEmail(existing.email, link);
 
-    // In non-production, log the link only if EMAIL_DEV_LOG=true (handled in mail service).
-    // Never return token/password in API response.
     res.status(201).json({ success: true, message: "Password setup link sent" });
   } catch (error) {
     console.error(error);
@@ -306,7 +314,12 @@ router.post("/:id/password-setup", authenticate, requireDirectRole("SUPER_ADMIN"
 
 // POST /api/users/:id/password-setup/resend
 router.post("/:id/password-setup/resend", authenticate, requireDirectRole("SUPER_ADMIN", "ERP_ADMIN"), async (req: any, res: Response) => {
-  const schoolId = req.user.schoolId;
+  const schoolId = req.user.role === "SUPER_ADMIN"
+    ? (req.body?.schoolId || req.query?.schoolId)
+    : req.user.schoolId;
+  if (!schoolId || typeof schoolId !== "string") {
+    return res.status(400).json({ success: false, error: "Explicit target schoolId is required" });
+  }
   const existing = await prisma.user.findUnique({ where: { id: req.params.id, schoolId } });
   if (!existing) return res.status(404).json({ success: false, error: "User not found" });
 
@@ -340,7 +353,12 @@ router.post("/:id/password-setup/resend", authenticate, requireDirectRole("SUPER
 
 // POST /api/users/:id/password-setup/revoke
 router.post("/:id/password-setup/revoke", authenticate, requireDirectRole("SUPER_ADMIN", "ERP_ADMIN"), async (req: any, res: Response) => {
-  const schoolId = req.user.schoolId;
+  const schoolId = req.user.role === "SUPER_ADMIN"
+    ? (req.body?.schoolId || req.query?.schoolId)
+    : req.user.schoolId;
+  if (!schoolId || typeof schoolId !== "string") {
+    return res.status(400).json({ success: false, error: "Explicit target schoolId is required" });
+  }
   const existing = await prisma.user.findUnique({ where: { id: req.params.id, schoolId } });
   if (!existing) return res.status(404).json({ success: false, error: "User not found" });
 

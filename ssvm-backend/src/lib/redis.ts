@@ -214,6 +214,33 @@ export async function increment2FAAttempts(userId: string): Promise<number> {
 }
 
 /**
+ * Reset 2FA attempts for a user after successful verification.
+ */
+export async function reset2FAAttempts(userId: string): Promise<void> {
+  if (!isRedisAvailable()) return;
+  try {
+    await redisClient!.del(`2fa_attempts:${userId}`);
+  } catch {
+    // best-effort
+  }
+}
+
+/**
+ * Mark a TOTP code as used for replay protection (90s window).
+ * Returns true if the code was newly recorded, false if already used.
+ */
+export async function markTotpCodeUsed(userId: string, code: string): Promise<boolean> {
+  if (!isRedisAvailable()) return true;
+  try {
+    const key = `totp_used:${userId}:${code}`;
+    const result = await redisClient!.set(key, "1", "EX", 90, "NX");
+    return result === "OK";
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Increment failed login attempts for a user (15 min window).
  */
 export async function incrementFailedLogins(email: string): Promise<number> {

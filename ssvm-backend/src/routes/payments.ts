@@ -306,7 +306,7 @@ async function applyCapturedPayment(
 // ─────────────────────────────────────────────────────────────────────────────
 router.post("/create-order", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { feeId } = req.body;
+    const feeId = req.body?.invoiceId || req.body?.feeId;
     if (!razorpay) {
       res.status(503).json({ success: false, error: "Payment gateway is not configured" });
       return;
@@ -380,7 +380,17 @@ router.post("/create-order", authenticate, async (req: AuthRequest, res: Respons
       });
     });
 
-    res.json({ success: true, order, transactionId: transaction.id });
+    res.json({
+      success: true,
+      order,
+      transactionId: transaction.id,
+      publicKeyId: env.RAZORPAY_KEY_ID,
+      data: {
+        order,
+        transactionId: transaction.id,
+        publicKeyId: env.RAZORPAY_KEY_ID,
+      },
+    });
   } catch (error) {
     logger.error({ err: error }, "Razorpay Create Order Error");
     res.status(500).json({ success: false, error: "Server error creating order" });
@@ -489,7 +499,9 @@ router.post("/verify", authenticate, paymentIdempotencyMiddleware, async (req: A
           return;
         }
       } catch (fetchErr) {
-        logger.warn({ fetchErr, razorpay_payment_id }, "Gateway payment verification warning");
+        logger.error({ fetchErr, razorpay_payment_id }, "Gateway payment verification failed");
+        res.status(502).json({ success: false, error: "Payment provider verification failed; please retry", code: "GATEWAY_VERIFICATION_FAILED" });
+        return;
       }
     }
 
@@ -721,7 +733,7 @@ router.post(
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/payments/webhook (Razorpay Webhooks)
 // ─────────────────────────────────────────────────────────────────────────────
-router.post("/webhook", async (req: import("express").Request, res: Response) => {
+export const razorpayWebhookHandler = async (req: import("express").Request, res: Response): Promise<void> => {
   let webhookOrderId: string | undefined;
   let webhookSchoolId: string | undefined;
   let webhookGatewayPaymentId: string | undefined;
@@ -989,6 +1001,8 @@ router.post("/webhook", async (req: import("express").Request, res: Response) =>
     logger.error({ err: error, orderId: webhookOrderId, schoolId: webhookSchoolId }, "Transient webhook error");
     res.status(500).json({ success: false, error: "Processing error" });
   }
-});
+};
+
+router.post("/webhook", razorpayWebhookHandler);
 
 export default router;

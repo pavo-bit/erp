@@ -7,34 +7,42 @@ import { AuthRequest, authenticate } from "../middleware/auth";
 import { z } from "zod";
 import { validate } from "../middleware/validate";
 import crypto from "crypto";
+import { encryptTotpSecret, decryptTotpSecret, hashRecoveryCode, verifyRecoveryCodeHash, isEncryptedTotpSecret } from "../lib/totp-crypto";
+import { increment2FAAttempts, reset2FAAttempts, markTotpCodeUsed } from "../lib/redis";
 
 const router = Router();
 
-// Generate a random 8-character string for backup codes
-const generateBackupCode = () => crypto.randomBytes(4).toString("hex");
-
 const verifySchema = z.object({
   token: z.string().length(6),
+});
+
+const disableSchema = z.object({
+  token: z.string().min(6).max(16),
+});
+
+const validateLoginSchema = z.object({
+  pendingToken: z.string(),
+  token: z.string().min(6).max(16),
 });
 
 // Setup 2FA (Generate Secret and QR Code)
 router.post("/setup", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    
+
     if (user?.twoFactorEnabled) {
       res.status(400).json({ success: false, error: "2FA is already enabled" }); return;
     }
 
     const secret = authenticator.generateSecret();
     const otpauth = authenticator.keyuri(user!.email, "SSVM College Square", secret);
-    
+
     const qrCodeUrl = await QRCode.toDataURL(otpauth);
 
-    // Save the secret temporarily, but do not enable it yet
+    // Store encrypted pending secret. 2FA is not enabled until verified.
     await prisma.user.update({
       where: { id: req.user!.id },
-      data: { twoFactorSecret: secret },
+      data: { twoFactorSecret: encryptTotpSecret(secret), twoFactorEnabled: false, twoFactorBackupCodes: null },
     });
 
     res.json({
@@ -60,28 +68,39 @@ router.post("/verify-setup", authenticate, validate(verifySchema), async (req: A
     if (!user || !user.twoFactorSecret) {
       res.status(400).json({ success: false, error: "2FA setup not initiated" }); return;
     }
+    if (user.twoFactorEnabled) {
+      res.status(400).json({ success: false, error: "2FA is already enabled" }); return;
+    }
 
-    const isValid = authenticator.verify({ token, secret: user.twoFactorSecret });
+    let secret: string;
+    try {
+      secret = decryptTotpSecret(user.twoFactorSecret);
+    } catch (e) {
+      logger.error({ err: e }, "Failed to decrypt TOTP secret");
+      res.status(500).json({ success: false, error: "Server error" }); return;
+    }
 
+    const isValid = authenticator.verify({ token, secret });
     if (!isValid) {
       res.status(400).json({ success: false, error: "Invalid authenticator token" }); return;
     }
 
-    // Generate 10 backup codes
-    const backupCodes = Array.from({ length: 10 }, generateBackupCode);
-    
+    // Generate 10 one-time recovery codes (raw returned once; stored hashed).
+    const recoveryCodes = Array.from({ length: 10 }, () => crypto.randomBytes(5).toString("hex"));
+    const hashedCodes = recoveryCodes.map(hashRecoveryCode);
+
     await prisma.user.update({
       where: { id: user.id },
       data: {
         twoFactorEnabled: true,
-        twoFactorBackupCodes: JSON.stringify(backupCodes),
+        twoFactorBackupCodes: JSON.stringify(hashedCodes),
       },
     });
 
     res.json({
       success: true,
       data: {
-        backupCodes,
+        backupCodes: recoveryCodes,
         message: "Two-Factor Authentication has been enabled successfully. Save your backup codes!"
       }
     });
@@ -92,7 +111,7 @@ router.post("/verify-setup", authenticate, validate(verifySchema), async (req: A
 });
 
 // Disable 2FA
-router.post("/disable", authenticate, validate(verifySchema), async (req: AuthRequest, res: Response) => {
+router.post("/disable", authenticate, validate(disableSchema as any), async (req: AuthRequest, res: Response) => {
   try {
     const { token } = req.body;
     const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
@@ -101,9 +120,23 @@ router.post("/disable", authenticate, validate(verifySchema), async (req: AuthRe
       res.status(400).json({ success: false, error: "2FA is not enabled" }); return;
     }
 
-    const isValid = authenticator.verify({ token, secret: user.twoFactorSecret });
+    let secret: string;
+    try {
+      secret = decryptTotpSecret(user.twoFactorSecret);
+    } catch (e) {
+      res.status(500).json({ success: false, error: "Server error" }); return;
+    }
 
-    if (!isValid) {
+    const isValidTotp = token.length === 6 && authenticator.verify({ token, secret });
+
+    let isValidRecovery = false;
+    if (!isValidTotp && user.twoFactorBackupCodes) {
+      let hashes: string[] = [];
+      try { hashes = JSON.parse(user.twoFactorBackupCodes); } catch {}
+      isValidRecovery = hashes.some((h) => verifyRecoveryCodeHash(token, h));
+    }
+
+    if (!isValidTotp && !isValidRecovery) {
       res.status(400).json({ success: false, error: "Invalid authenticator token" }); return;
     }
 
@@ -123,12 +156,41 @@ router.post("/disable", authenticate, validate(verifySchema), async (req: AuthRe
   }
 });
 
-// Validate 2FA (Second step of login)
-const validateLoginSchema = z.object({
-  pendingToken: z.string(),
-  token: z.string().length(6), // Authenticator code or backup code
+// Regenerate recovery codes (requires valid TOTP)
+router.post("/regenerate-recovery-codes", authenticate, validate(verifySchema), async (req: AuthRequest, res: Response) => {
+  try {
+    const { token } = req.body;
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+
+    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+      res.status(400).json({ success: false, error: "2FA is not enabled" }); return;
+    }
+
+    let secret: string;
+    try { secret = decryptTotpSecret(user.twoFactorSecret); } catch (e) {
+      res.status(500).json({ success: false, error: "Server error" }); return;
+    }
+
+    if (!authenticator.verify({ token, secret })) {
+      res.status(400).json({ success: false, error: "Invalid authenticator token" }); return;
+    }
+
+    const recoveryCodes = Array.from({ length: 10 }, () => crypto.randomBytes(5).toString("hex"));
+    const hashedCodes = recoveryCodes.map(hashRecoveryCode);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { twoFactorBackupCodes: JSON.stringify(hashedCodes) },
+    });
+
+    res.json({ success: true, data: { backupCodes: recoveryCodes, message: "Recovery codes regenerated. Previous codes are invalid." } });
+  } catch (e) {
+    logger.error({ err: e }, "Regenerate recovery codes error");
+    res.status(500).json({ success: false, error: "Server error" });
+  }
 });
 
+// Validate 2FA (Second step of login)
 import { verify2FAPendingToken } from "../lib/tokens";
 import { issueTokenPair } from "./auth";
 
@@ -147,7 +209,6 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
     }
 
     // 2FA Rate Limiter (5 attempts / 5 mins)
-    const { increment2FAAttempts } = await import("../lib/redis");
     const attempts = await increment2FAAttempts(user.id);
     if (attempts > 5) {
       const { logSecurityEvent } = await import("../lib/audit");
@@ -162,27 +223,51 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
       return;
     }
 
+    let secret: string;
+    try {
+      secret = decryptTotpSecret(user.twoFactorSecret);
+    } catch (e) {
+      logger.error({ err: e }, "Failed to decrypt TOTP secret");
+      res.status(500).json({ success: false, error: "Server error" }); return;
+    }
+
     let isValid = false;
+    let usedRecoveryCode = false;
 
-    // Check TOTP token
-    isValid = authenticator.verify({ token, secret: user.twoFactorSecret });
+    // Check TOTP token first
+    if (token.length === 6 && /^\d{6}$/.test(token)) {
+      isValid = authenticator.verify({ token, secret });
+      if (isValid) {
+        const fresh = await markTotpCodeUsed(user.id, token);
+        if (!fresh) {
+          isValid = false; // replay
+        }
+      }
+    }
 
-    // If TOTP failed, check if it's a valid backup code
+    // If TOTP failed, check recovery code
     if (!isValid && user.twoFactorBackupCodes) {
-      let backupCodes: string[] = [];
-      try {
-        backupCodes = JSON.parse(user.twoFactorBackupCodes);
-      } catch (e) {}
+      let backupHashes: string[] = [];
+      try { backupHashes = JSON.parse(user.twoFactorBackupCodes); } catch {}
 
-      if (backupCodes.includes(token)) {
-        isValid = true;
-        // Remove used backup code
-        backupCodes = backupCodes.filter(c => c !== token);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { twoFactorBackupCodes: JSON.stringify(backupCodes) },
+      const matchingIndex = backupHashes.findIndex((h) => verifyRecoveryCodeHash(token, h));
+      if (matchingIndex !== -1) {
+        // Atomic consumption: update only if stored value unchanged
+        const previousJson = user.twoFactorBackupCodes;
+        const remainingHashes = backupHashes.filter((_, i) => i !== matchingIndex);
+        const newJson = JSON.stringify(remainingHashes);
+
+        const updated = await prisma.user.updateMany({
+          where: { id: user.id, twoFactorBackupCodes: previousJson },
+          data: { twoFactorBackupCodes: newJson },
         });
-        logger.info({ userId: user.id }, "User logged in using 2FA backup code");
+
+        if (updated.count === 1) {
+          isValid = true;
+          usedRecoveryCode = true;
+        } else {
+          isValid = false; // concurrent consumption
+        }
       }
     }
 
@@ -198,12 +283,14 @@ router.post("/validate", validate(validateLoginSchema), async (req: Request, res
       res.status(401).json({ success: false, error: "Invalid authenticator token or backup code" }); return;
     }
 
-    // Issue access + refresh token pair with appropriate audience
+    await reset2FAAttempts(user.id);
+
+    // Issue access + refresh token pair with appropriate audience and explicit MFA claim
     const audience = user.role === "SUPER_ADMIN" ? "PLATFORM" : "SCHOOL";
-    await issueTokenPair(res, user, req, { audience });
+    await issueTokenPair(res, user, req, { audience, mfaVerified: true });
 
     const { passwordHash: _, twoFactorSecret, twoFactorBackupCodes, ...userWithoutPw } = user as any;
-    logger.info({ userId: user.id, role: user.role }, "User logged in with 2FA");
+    logger.info({ userId: user.id, role: user.role, recoveryCode: usedRecoveryCode }, "User logged in with 2FA");
     res.json({ success: true, data: { user: userWithoutPw } });
   } catch (e) {
     logger.error({ err: e }, "Validate 2FA error");

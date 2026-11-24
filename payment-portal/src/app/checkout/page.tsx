@@ -50,10 +50,14 @@ export default function Checkout() {
       const resLoaded = await loadRazorpay();
       if (!resLoaded) throw new Error("Razorpay SDK failed to load. Are you online?");
 
-      const { order, transactionId } = await apiCall("/api/v1/payments/create-order", "POST", { feeId });
+      const createRes: any = await apiCall("/api/v1/payments/create-order", "POST", { invoiceId: feeId });
+      const order = createRes?.data?.order || createRes?.order;
+      const transactionId = createRes?.data?.transactionId || createRes?.transactionId;
+      const publicKeyId = createRes?.data?.publicKeyId || createRes?.publicKeyId;
+      if (!publicKeyId) throw new Error("Payment gateway key is not configured");
       
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_test_placeholder",
+        key: publicKeyId,
         amount: order.amount,
         currency: "INR",
         name: "SSVM College Square",
