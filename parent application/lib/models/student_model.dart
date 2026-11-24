@@ -13,10 +13,16 @@ class StudentModel {
   });
 
   factory StudentModel.fromJson(Map<String, dynamic> json) {
-    final section = json['sectionRef'] is Map ? Map<String, dynamic>.from(json['sectionRef']) : <String, dynamic>{};
-    final classData = section['class'] is Map ? Map<String, dynamic>.from(section['class']) : <String, dynamic>{};
+    final section = json['sectionRef'] is Map
+        ? Map<String, dynamic>.from(json['sectionRef'])
+        : <String, dynamic>{};
+    final classData = section['class'] is Map
+        ? Map<String, dynamic>.from(section['class'])
+        : <String, dynamic>{};
     final directName = (json['name'] ?? json['fullName'] ?? '').toString().trim();
-    final fallbackName = '\${json['firstName'] ?? ''} \${json['lastName'] ?? ''}'.trim();
+    final firstName = (json['firstName'] ?? '').toString().trim();
+    final lastName = (json['lastName'] ?? '').toString().trim();
+    final fallbackName = [firstName, lastName].where((part) => part.isNotEmpty).join(' ');
     return StudentModel(
       id: (json['id'] ?? '').toString(),
       fullName: directName.isNotEmpty ? directName : fallbackName,

@@ -55,10 +55,10 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white, indicatorColor: sage, height: 72,
-        labelTextStyle: MaterialStateProperty.resolveWith((states) => TextStyle(
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
           fontSize: 11,
-          fontWeight: states.contains(MaterialState.selected) ? FontWeight.w800 : FontWeight.w600,
-          color: states.contains(MaterialState.selected) ? forest : secondaryInk,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
+          color: states.contains(WidgetState.selected) ? forest : secondaryInk,
         )),
       ),
       dividerColor: border,
