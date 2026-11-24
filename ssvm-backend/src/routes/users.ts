@@ -129,6 +129,9 @@ router.get("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, r
 // POST /api/users - Create new user
 router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
+    if (["SUPER_ADMIN", "ERP_ADMIN", "ADMIN"].includes(String(req.body?.role || "").toUpperCase())) {
+      return res.status(403).json({ success: false, error: "Protected administrator roles cannot be assigned to staff." });
+    }
     const data = createUserSchema.parse(req.body);
     if (!req.user.schoolId) return res.status(400).json({ success: false, error: "School context required" });
     const roleGroup = await prisma.permissionGroup.findFirst({
@@ -195,6 +198,9 @@ router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, 
 // PUT /api/users/:id - Edit user
 router.put("/:id", authenticate, requireDirectRole("ERP_ADMIN"), async (req: any, res: Response) => {
   try {
+    if (["SUPER_ADMIN", "ERP_ADMIN", "ADMIN"].includes(String(req.body?.role || "").toUpperCase())) {
+      return res.status(403).json({ success: false, error: "Protected administrator roles cannot be assigned to staff." });
+    }
     const data = updateUserSchema.parse(req.body);
     const userId = req.params.id;
     if (!req.user.schoolId) return res.status(400).json({ success: false, error: "School context required" });

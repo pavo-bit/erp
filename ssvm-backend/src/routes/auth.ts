@@ -1144,7 +1144,7 @@ router.post("/set-password", async (req: any, res: Response) => {
     if (!token || !password) {
       return res.status(400).json({ success: false, error: "token and password are required" });
     }
-    const passwordPolicy = /^(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$/;
+    const passwordPolicy = /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
     if (typeof password !== "string" || !passwordPolicy.test(password)) {
       return res.status(400).json({ success: false, error: "Password must be at least 8 characters with one uppercase letter, one number and one special character" });
     }
