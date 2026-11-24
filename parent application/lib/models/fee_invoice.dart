@@ -3,6 +3,7 @@ class FeePaymentRecord {
   final String? paymentTransactionId;
   final double amountPaid;
   final String gateway;
+  final String status;
   final DateTime? paidAt;
   final String? receiptNo;
 
@@ -10,6 +11,7 @@ class FeePaymentRecord {
     required this.id,
     required this.amountPaid,
     required this.gateway,
+    required this.status,
     this.paymentTransactionId,
     this.paidAt,
     this.receiptNo,
@@ -21,6 +23,7 @@ class FeePaymentRecord {
       paymentTransactionId: (json['id'] ?? '').toString(),
       amountPaid: double.tryParse((json['amountPaid'] ?? '0').toString()) ?? 0,
       gateway: (json['gateway'] ?? 'PAYMENT').toString().toUpperCase(),
+      status: (json['status'] ?? 'SUCCESS').toString().toUpperCase(),
       paidAt: DateTime.tryParse((json['paidAt'] ?? json['createdAt'] ?? '').toString()),
       receiptNo: json['receiptNo']?.toString(),
     );
@@ -35,10 +38,14 @@ class FeePaymentRecord {
       paymentTransactionId: json['paymentTransactionId']?.toString(),
       amountPaid: double.tryParse((json['allocatedAmount'] ?? '0').toString()) ?? 0,
       gateway: (receipt['paymentMethod'] ?? 'PAYMENT').toString().toUpperCase(),
+      status: (receipt['status'] ?? 'UNKNOWN').toString().toUpperCase(),
       paidAt: DateTime.tryParse((receipt['paidAt'] ?? '').toString()),
       receiptNo: receipt['receiptNo']?.toString(),
     );
   }
+
+  bool get isConfirmed => status == 'SUCCESS' || status == 'COMPLETED';
+  bool get isPendingClearance => status == 'PENDING_CLEARANCE';
 }
 
 class FeeInvoice {
@@ -96,7 +103,9 @@ class FeeInvoice {
           : <String, dynamic>{};
       final receiptStatus = (receipt['status'] ?? '').toString().toUpperCase();
       final isCancelled = receipt['isCancelled'] == true;
-      if (isCancelled || receiptStatus != 'COMPLETED') continue;
+      if (isCancelled || !['COMPLETED', 'PENDING_CLEARANCE'].contains(receiptStatus)) {
+        continue;
+      }
       payments.add(FeePaymentRecord.fromAllocation(allocation));
     }
 

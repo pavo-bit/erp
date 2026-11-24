@@ -67,8 +67,8 @@ void main() {
         'id': 'invoice-shared',
         'studentId': 'student-001',
         'amount': 2000,
-        'amountPaid': 1500,
-        'remainingAmount': 500,
+        'amountPaid': 1800,
+        'remainingAmount': 200,
         'status': 'PARTIAL',
         'transactions': [
           {
@@ -109,6 +109,18 @@ void main() {
             },
           },
           {
+            'id': 'allocation-pending',
+            'paymentTransactionId': 'cheque-transaction',
+            'allocatedAmount': 300,
+            'receipt': {
+              'receiptNo': 'REC-2026-000126',
+              'paymentMethod': 'CHEQUE',
+              'paidAt': '2026-11-22T10:30:00.000Z',
+              'status': 'PENDING_CLEARANCE',
+              'isCancelled': false,
+            },
+          },
+          {
             'id': 'allocation-cancelled',
             'paymentTransactionId': 'cancelled-transaction',
             'allocatedAmount': 300,
@@ -123,10 +135,16 @@ void main() {
         ],
       });
 
-      expect(invoice.payments, hasLength(2));
-      expect(invoice.payments.fold<double>(0, (sum, item) => sum + item.amountPaid), 1500);
+      expect(invoice.payments, hasLength(3));
+      final confirmed = invoice.payments.where((item) => item.isConfirmed)
+          .fold<double>(0, (sum, item) => sum + item.amountPaid);
+      final pending = invoice.payments.where((item) => item.isPendingClearance)
+          .fold<double>(0, (sum, item) => sum + item.amountPaid);
+      expect(confirmed, 1500);
+      expect(pending, 300);
       expect(invoice.payments.any((item) => item.receiptNo == 'REC-2026-000125'), isFalse);
       expect(invoice.payments.any((item) => item.amountPaid == 500 && item.gateway == 'CASH'), isTrue);
+      expect(invoice.payments.any((item) => item.amountPaid == 300 && item.isPendingClearance), isTrue);
     });
 
     test('DashboardSummary parses only supplied backend values', () {

@@ -50,10 +50,14 @@ class _FeesScreenState extends State<FeesScreen> {
         final pending = invoices.where((fee) => !['PAID', 'CANCELLED'].contains(fee.status)).toList();
         final outstanding = pending.fold<double>(0, (sum, fee) => sum + fee.remainingAmount);
         final paid = invoices.fold<double>(0, (sum, fee) {
-          final transactionTotal = fee.payments.fold<double>(
-            0, (transactionSum, payment) => transactionSum + payment.amountPaid);
-          return sum + (fee.payments.isNotEmpty ? transactionTotal : fee.amountPaid);
+          if (fee.payments.isEmpty) return sum + fee.amountPaid;
+          final confirmed = fee.payments.where((payment) => payment.isConfirmed)
+              .fold<double>(0, (value, payment) => value + payment.amountPaid);
+          return sum + confirmed;
         });
+        final pendingClearance = invoices.fold<double>(0, (sum, fee) =>
+          sum + fee.payments.where((payment) => payment.isPendingClearance)
+            .fold<double>(0, (value, payment) => value + payment.amountPaid));
         return ListView(padding: const EdgeInsets.all(18), children: [
           const Text('Fees & payments', style: TextStyle(fontSize: 23, color: AppTheme.forestDeep, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
@@ -67,8 +71,13 @@ class _FeesScreenState extends State<FeesScreen> {
             Text('₹${outstanding.toStringAsFixed(2)}',
               style: TextStyle(color: outstanding > 0 ? AppTheme.ink : AppTheme.green, fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: -1)),
             const SizedBox(height: 5),
-            Text('Paid invoices: ₹${paid.toStringAsFixed(2)}  ·  ${pending.length} pending item(s)',
+            Text('Confirmed paid: ₹${paid.toStringAsFixed(2)}  ·  ${pending.length} pending item(s)',
               style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 11)),
+            if (pendingClearance > 0) ...[
+              const SizedBox(height: 5),
+              Text('Awaiting cheque clearance: ₹${pendingClearance.toStringAsFixed(2)}',
+                style: const TextStyle(color: AppTheme.amber, fontSize: 10, fontWeight: FontWeight.w700)),
+            ],
           ])),
           const SizedBox(height: 18),
           const SectionHeading('Invoices & receipts'),
@@ -79,6 +88,12 @@ class _FeesScreenState extends State<FeesScreen> {
             ...invoices.map((fee) {
               final statusColor = fee.status == 'PAID' ? AppTheme.green : fee.status == 'OVERDUE' ? AppTheme.coral : AppTheme.amber;
               final statusTint = fee.status == 'PAID' ? AppTheme.greenSoft : fee.status == 'OVERDUE' ? AppTheme.coralSoft : AppTheme.amberSoft;
+              final confirmedPaid = fee.payments.isEmpty
+                  ? fee.amountPaid
+                  : fee.payments.where((payment) => payment.isConfirmed)
+                      .fold<double>(0, (sum, payment) => sum + payment.amountPaid);
+              final pendingForInvoice = fee.payments.where((payment) => payment.isPendingClearance)
+                  .fold<double>(0, (sum, payment) => sum + payment.amountPaid);
               return Padding(padding: const EdgeInsets.only(bottom: 10), child: ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text(fee.title, style: const TextStyle(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w800))),
@@ -97,47 +112,63 @@ class _FeesScreenState extends State<FeesScreen> {
                   if (fee.remainingAmount > 0) Text('₹${fee.remainingAmount.toStringAsFixed(2)} due',
                     style: const TextStyle(color: AppTheme.amber, fontSize: 10, fontWeight: FontWeight.w800)),
                 ]),
-                if (fee.amountPaid > 0) ...[
+                if (confirmedPaid > 0 || pendingForInvoice > 0 || (fee.receiptNumber ?? '').isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Row(children: [
-                    const Icon(Icons.check_circle_outline_rounded, size: 14, color: AppTheme.green),
+                    Icon(pendingForInvoice > 0 ? Icons.schedule_rounded : Icons.check_circle_outline_rounded,
+                      size: 14, color: pendingForInvoice > 0 ? AppTheme.amber : AppTheme.green),
                     const SizedBox(width: 5),
-                    Expanded(child: Text('Paid so far: ₹${fee.amountPaid.toStringAsFixed(2)}',
+                    Expanded(child: Text('Confirmed paid: ₹${confirmedPaid.toStringAsFixed(2)}',
                       style: const TextStyle(color: AppTheme.green, fontSize: 10, fontWeight: FontWeight.w700))),
-                    if (fee.receiptNumber != null && fee.receiptNumber!.isNotEmpty)
+                    if ((fee.receiptNumber ?? '').isNotEmpty)
                       Text('Receipt ${fee.receiptNumber}',
                         style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 9, fontWeight: FontWeight.w700)),
                   ]),
+                  if (pendingForInvoice > 0) ...[
+                    const SizedBox(height: 4),
+                    Text('₹${pendingForInvoice.toStringAsFixed(2)} pending cheque clearance',
+                      style: const TextStyle(color: AppTheme.amber, fontSize: 10, fontWeight: FontWeight.w700)),
+                  ],
                 ],
                 if (fee.payments.isNotEmpty) ...[
                   const Divider(height: 22),
                   Row(children: [
-                    const Expanded(child: Text('Successful payments',
+                    const Expanded(child: Text('Payment history',
                       style: TextStyle(color: AppTheme.ink, fontSize: 11, fontWeight: FontWeight.w800))),
                     StatusPill('${fee.payments.length} record(s)',
-                      color: AppTheme.green, background: AppTheme.greenSoft),
+                      color: AppTheme.blue, background: AppTheme.blueSoft),
                   ]),
                   const SizedBox(height: 8),
-                  ...fee.payments.map((payment) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(children: [
-                      const Icon(Icons.receipt_long_outlined, color: AppTheme.green, size: 17),
-                      const SizedBox(width: 8),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(payment.receiptNo == null || payment.receiptNo!.isEmpty
-                            ? 'Payment confirmed'
-                            : 'Receipt ${payment.receiptNo}',
-                          style: const TextStyle(color: AppTheme.ink, fontSize: 10, fontWeight: FontWeight.w800)),
-                        Text([
-                          payment.gateway,
-                          if (payment.paidAt != null) DateFormat('d MMM yyyy, h:mm a').format(payment.paidAt!),
-                        ].join(' · '),
-                          style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 9)),
-                      ])),
-                      Text('₹${payment.amountPaid.toStringAsFixed(2)}',
-                        style: const TextStyle(color: AppTheme.green, fontSize: 11, fontWeight: FontWeight.w900)),
-                    ]),
-                  )),
+                  ...fee.payments.map((payment) {
+                    final pending = payment.isPendingClearance;
+                    final paymentColor = pending ? AppTheme.amber : AppTheme.green;
+                    final paymentTint = pending ? AppTheme.amberSoft : AppTheme.greenSoft;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        Icon(pending ? Icons.hourglass_top_rounded : Icons.receipt_long_outlined,
+                          color: paymentColor, size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(payment.receiptNo == null || payment.receiptNo!.isEmpty
+                              ? (pending ? 'Pending clearance' : 'Payment confirmed')
+                              : 'Receipt ${payment.receiptNo}',
+                            style: const TextStyle(color: AppTheme.ink, fontSize: 10, fontWeight: FontWeight.w800)),
+                          Text([
+                            payment.gateway,
+                            if (payment.paidAt != null) DateFormat('d MMM yyyy, h:mm a').format(payment.paidAt!),
+                          ].join(' · '),
+                            style: const TextStyle(color: AppTheme.secondaryInk, fontSize: 9)),
+                        ])),
+                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text('₹${payment.amountPaid.toStringAsFixed(2)}',
+                            style: TextStyle(color: paymentColor, fontSize: 11, fontWeight: FontWeight.w900)),
+                          StatusPill(pending ? 'PENDING' : 'CONFIRMED',
+                            color: paymentColor, background: paymentTint),
+                        ]),
+                      ]),
+                    );
+                  }),
                 ],
               ])));
             }),
