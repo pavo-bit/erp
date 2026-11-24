@@ -1,56 +1,49 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Secure Storage Service for Tokens, Sessions, and Selected Child
+/// Session secrets are kept in Android encrypted storage, never SharedPreferences.
 class StorageService {
-  static const String _keyToken = 'ssvm_auth_token';
-  static const String _keyUser = 'ssvm_parent_user';
-  static const String _keySelectedStudentId = 'ssvm_selected_student_id';
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+  static const _accessKey = 'ssvm_school_access_token';
+  static const _refreshKey = 'ssvm_school_refresh_token';
+  static const _userKey = 'ssvm_parent_profile';
+  static const _childKey = 'ssvm_selected_child';
 
-  // Token management
-  static Future<void> saveToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
+  static Future<void> saveSessionCookies({String? accessToken, String? refreshToken}) async {
+    if (accessToken != null && accessToken.isNotEmpty) {
+      await _storage.write(key: _accessKey, value: accessToken);
+    }
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      await _storage.write(key: _refreshKey, value: refreshToken);
+    }
   }
 
-  static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyToken);
-  }
+  static Future<String?> getAccessToken() => _storage.read(key: _accessKey);
+  static Future<String?> getRefreshToken() => _storage.read(key: _refreshKey);
 
-  // User details persistence
-  static Future<void> saveUser(Map<String, dynamic> userJson) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyUser, jsonEncode(userJson));
-  }
+  static Future<void> saveUser(Map<String, dynamic> user) =>
+      _storage.write(key: _userKey, value: jsonEncode(user));
 
   static Future<Map<String, dynamic>?> getUser() async {
-    final prefs = await SharedPreferences.getInstance();
-    final str = prefs.getString(_keyUser);
-    if (str == null || str.isEmpty) return null;
+    final raw = await _storage.read(key: _userKey);
+    if (raw == null || raw.isEmpty) return null;
     try {
-      return jsonDecode(str) as Map<String, dynamic>;
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
     } catch (_) {
       return null;
     }
   }
 
-  // Selected child persistence
-  static Future<void> saveSelectedStudentId(String studentId) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keySelectedStudentId, studentId);
-  }
+  static Future<void> saveSelectedStudentId(String id) =>
+      _storage.write(key: _childKey, value: id);
+  static Future<String?> getSelectedStudentId() => _storage.read(key: _childKey);
 
-  static Future<String?> getSelectedStudentId() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keySelectedStudentId);
-  }
-
-  // Clear session on logout
   static Future<void> clearSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_keyToken);
-    await prefs.remove(_keyUser);
-    await prefs.remove(_keySelectedStudentId);
+    await _storage.delete(key: _accessKey);
+    await _storage.delete(key: _refreshKey);
+    await _storage.delete(key: _userKey);
+    await _storage.delete(key: _childKey);
   }
 }
