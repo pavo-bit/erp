@@ -51,21 +51,21 @@ export function normalizeStaffPermissions(value: unknown): string[] | null {
 function getModuleForPath(path: string): string | null {
   const value = path.split("?")[0].split("#")[0].toLowerCase();
   const rules: Array<[RegExp, string]> = [
-    [/\/(admin\/)?admissions(\/|$)/, "admissions"],
+    [/\/(admin\/)?admissions(\/|$)|\/crm(\/|$)/, "admissions"],
     [/\/(students|guardians)(\/|$)/, "students"],
     [/\/(teachers|academic|timetable)(\/|$)/, "academics"],
     [/\/(exams|results|assignments)(\/|$)/, "examinations"],
-    [/\/(finance|invoices|payments)(\/|$)/, "finance"],
+    [/\/(finance|fees|invoices|payments|ledger)(\/|$)/, "finance"],
     [/\/attendance(\/|$)/, "attendance"],
     [/\/transport(\/|$)/, "transport"],
     [/\/ancillary\/hostel(\/|$)/, "hostel"],
     [/\/library(\/|$)/, "library"],
-    [/\/(assets|inventory|procurement-ops)(\/|$)|\/admin\/(inventory|procurement)(\/|$)/, "inventory"],
+    [/\/(assets|inventory|procurement-ops|vendors|purchase-orders)(\/|$)|\/admin\/(inventory|procurement|vendors|purchase-orders)(\/|$)/, "inventory"],
     [/\/(notices|notifications|communications|events|gallery|messages|site-content|cms)(\/|$)/, "communications"],
     [/\/(reports|analytics|stats|kpi|search)(\/|$)/, "reports"],
     [/\/reception(\/|$)/, "reception"],
     [/\/discipline(\/|$)/, "discipline"],
-    [/\/(documents|storage)(\/|$)/, "documents"],
+    [/\/(documents|storage|certificates)(\/|$)/, "documents"],
   ];
   for (const [pattern, module] of rules) {
     if (pattern.test(value)) return module;

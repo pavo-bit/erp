@@ -23,6 +23,11 @@ describe("Staff role permission contract", () => {
     expect(permissionForRequest("/api/v1/admissions", "POST")).toBe("admissions.create");
     expect(permissionForRequest("/api/v1/admissions/42", "PUT")).toBe("admissions.update");
     expect(permissionForRequest("/api/v1/library/books/42", "DELETE")).toBe("library.delete");
+    expect(permissionForRequest("/api/v1/crm/enquiries", "GET")).toBe("admissions.read");
+    expect(permissionForRequest("/api/v1/fees/structures", "POST")).toBe("finance.create");
+    expect(permissionForRequest("/api/v1/admin/ledger/accounts", "GET")).toBe("finance.read");
+    expect(permissionForRequest("/api/v1/admin/vendors", "GET")).toBe("inventory.read");
+    expect(permissionForRequest("/api/v1/certificates", "GET")).toBe("documents.read");
     expect(permissionForRequest("/api/v1/finance/reconcile/approve", "POST")).toBe("finance.approve");
     expect(permissionForRequest("/api/v1/hr/leaves", "GET")).toBeNull();
   });
