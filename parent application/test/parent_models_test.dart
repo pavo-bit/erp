@@ -1,0 +1,103 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ssvm_parent_app/models/dashboard_summary.dart';
+import 'package:ssvm_parent_app/models/fee_invoice.dart';
+import 'package:ssvm_parent_app/models/student_model.dart';
+import 'package:ssvm_parent_app/models/user_model.dart';
+
+void main() {
+  group('Parent family data models', () {
+    test('StudentModel keeps canonical student identity and class context', () {
+      final student = StudentModel.fromJson({
+        'id': 'student-001',
+        'name': 'Aarav Sharma',
+        'rollNo': '18',
+        'admissionNo': 'SSVM-2026-001',
+        'sectionRef': {
+          'name': 'A',
+          'class': {'name': '8'},
+        },
+      });
+
+      expect(student.id, 'student-001');
+      expect(student.fullName, 'Aarav Sharma');
+      expect(student.admissionNumber, 'SSVM-2026-001');
+      expect(student.classLabel, 'Class 8 · A');
+    });
+
+    test('FeeInvoice exposes student ID for child-specific ledger filtering', () {
+      final invoice = FeeInvoice.fromJson({
+        'id': 'invoice-001',
+        'amount': 1500,
+        'remainingAmount': 500,
+        'status': 'PARTIAL',
+        'dueDate': '2026-12-10T00:00:00.000Z',
+        'student': {
+          'id': 'student-001',
+          'name': 'Aarav Sharma',
+          'admissionNo': 'SSVM-2026-001',
+        },
+      });
+
+      expect(invoice.studentId, 'student-001');
+      expect(invoice.studentName, 'Aarav Sharma');
+      expect(invoice.amount, 1500);
+      expect(invoice.remainingAmount, 500);
+      expect(invoice.status, 'PARTIAL');
+      expect(invoice.dueDate, DateTime.parse('2026-12-10T00:00:00.000Z'));
+    });
+
+    test('DashboardSummary parses only supplied backend values', () {
+      final summary = DashboardSummary.fromJson({
+        'student': {'name': 'Aarav Sharma'},
+        'attendanceRate': 94.5,
+        'pendingFees': 1200,
+        'pendingAssignmentsCount': 2,
+        'latestResult': {'score': 88, 'examTitle': 'Term 1'},
+        'recentAttendances': [
+          {'status': 'PRESENT'},
+        ],
+        'upcomingDues': [
+          {'id': 'invoice-001'},
+        ],
+      });
+
+      expect(summary.childName, 'Aarav Sharma');
+      expect(summary.attendanceRate, 94.5);
+      expect(summary.pendingFees, 1200);
+      expect(summary.pendingAssignments, 2);
+      expect(summary.latestResult?['examTitle'], 'Term 1');
+      expect(summary.recentAttendance, hasLength(1));
+      expect(summary.upcomingDues, hasLength(1));
+    });
+
+    test('ParentUser accepts verified linked children without inventing children', () {
+      final child = StudentModel.fromJson({
+        'id': 'student-001',
+        'name': 'Aarav Sharma',
+        'rollNo': '18',
+      });
+      final parent = ParentUser.fromJson(
+        {
+          'id': 'parent-001',
+          'name': 'Parent Account',
+          'email': 'parent@example.test',
+          'role': 'PARENT',
+          'guardian': {'primaryRelation': 'MOTHER'},
+        },
+        linkedStudents: [child],
+      );
+
+      expect(parent.role, 'PARENT');
+      expect(parent.students, hasLength(1));
+      expect(parent.students.single.id, child.id);
+
+      final unlinked = ParentUser.fromJson({
+        'id': 'parent-002',
+        'name': 'Unlinked Parent',
+        'role': 'PARENT',
+        'guardian': {},
+      });
+      expect(unlinked.students, isEmpty);
+    });
+  });
+}
