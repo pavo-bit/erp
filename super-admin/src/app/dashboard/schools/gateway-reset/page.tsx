@@ -51,9 +51,9 @@ function GatewayAndResetContent() {
   }, [schools, selectedSchoolId]);
 
   // Razorpay Gateway State
-  const [razorpayKeyId, setRazorpayKeyId] = useState("rzp_test_SSVM928472910");
-  const [razorpayKeySecret, setRazorpayKeySecret] = useState("sk_test_992147101abcdef12345");
-  const [razorpayWebhookSecret, setRazorpayWebhookSecret] = useState("whsec_ssvm_circuit_882910");
+  const [razorpayKeyId, setRazorpayKeyId] = useState("");
+  const [razorpayKeySecret, setRazorpayKeySecret] = useState("");
+  const [razorpayWebhookSecret, setRazorpayWebhookSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
   const [gatewayMode, setGatewayMode] = useState<"TEST" | "LIVE">("TEST");
   const [gatewaySaving, setGatewaySaving] = useState(false);
@@ -72,18 +72,14 @@ function GatewayAndResetContent() {
     message?: string;
   } | null>(null);
 
-  // Handle Save Razorpay Settings
+  // Handle Save Razorpay Settings.
+  // This screen is not yet connected to a trusted gateway-credentials API.
   const handleSaveGateway = (e: React.FormEvent) => {
     e.preventDefault();
-    setGatewaySaving(true);
-    setGatewayStatusMessage(null);
-
-    setTimeout(() => {
-      setGatewaySaving(false);
-      setGatewayStatusMessage(
-        `Razorpay gateway settings updated for ${currentSchool?.name || "Institution"}. Signature verified.`
-      );
-    }, 700);
+    setGatewaySaving(false);
+    setGatewayStatusMessage(
+      "Gateway credential storage and signature verification are not connected yet. No credentials have been saved."
+    );
   };
 
   // Handle ERP Password Reset
