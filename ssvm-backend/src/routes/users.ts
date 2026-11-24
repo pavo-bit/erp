@@ -146,9 +146,10 @@ router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: AuthR
       return res.status(403).json({ success: false, error: "Protected administrator roles cannot be assigned to staff." });
     }
     const data = createUserSchema.parse(req.body);
-    if (!req.user!.schoolId) return res.status(400).json({ success: false, error: "School context required" });
+    const schoolId = req.user?.schoolId;
+    if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
     const roleGroup = await prisma.permissionGroup.findFirst({
-      where: { id: data.permissionGroupId, schoolId: req.user!.schoolId, isActive: true },
+      where: { id: data.permissionGroupId, schoolId, isActive: true },
       select: { id: true, roleKey: true, name: true },
     });
     if (!roleGroup || !roleGroup.roleKey || !canAssignRole(req.user!.role, roleGroup.roleKey === "ADMISSION_MANAGER" ? "ADMISSION_MANAGER" : roleGroup.roleKey === "LIBRARIAN" ? "LIBRARIAN" : roleGroup.roleKey === "ASSET_MANAGER" ? "ASSET_MANAGER" : "CUSTOM_STAFF")) {
@@ -172,7 +173,7 @@ router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: AuthR
         role,
         permissionGroupId: roleGroup.id,
         passwordHash: hashedPassword,
-        schoolId: req.user!.schoolId,
+        schoolId,
         mustChangePassword: true,
       },
       select: { id: true, email: true, name: true, role: true }
@@ -182,15 +183,15 @@ router.post("/", authenticate, requireDirectRole("ERP_ADMIN"), async (req: AuthR
     const rawSetupToken = crypto.randomBytes(32).toString("hex");
     const tokenHash = crypto.createHash("sha256").update(rawSetupToken).digest("hex");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    await runWithTenantDatabaseTransaction(req.user!.schoolId, async (tx) => {
+    await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
       await tx.passwordSetupToken.create({
-        data: { schoolId: req.user!.schoolId, userId: user.id, tokenHash, expiresAt, createdBy: req.user!.id },
+        data: { schoolId, userId: user.id, tokenHash, expiresAt, createdBy: req.user!.id },
       });
     });
     const setupLink = erpAdminPasswordSetupLink(rawSetupToken);
     await mailService.sendPasswordSetupEmail(user.email, setupLink);
 
-    await logAudit(req.user!.schoolId, req.user!.id, "USER_CREATED", "USER", user.id, { role: user.role, permissionGroupId: roleGroup.id, email: user.email }, req);
+    await logAudit(schoolId, req.user!.id, "USER_CREATED", "USER", user.id, { role: user.role, permissionGroupId: roleGroup.id, email: user.email }, req);
 
     res.status(201).json({ 
       success: true, 
@@ -303,8 +304,10 @@ router.put("/:id/status", authenticate, requireDirectRole("ERP_ADMIN"), async (r
   try {
     const { isActive } = req.body;
     if (typeof isActive !== "boolean") return res.status(400).json({ success: false, error: "isActive must be a boolean" });
+    const schoolId = req.user?.schoolId;
+    if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
 
-    const target = await prisma.user.findFirst({ where: { id: String(req.params.id), schoolId: req.user!.schoolId } });
+    const target = await prisma.user.findFirst({ where: { id: String(req.params.id), schoolId } });
     if (!target) return res.status(404).json({ success: false, error: "User not found" });
     if (target.id === req.user!.id || target.role === "SUPER_ADMIN" || target.role === "ERP_ADMIN") return res.status(403).json({ success: false, error: "Protected administrator account" });
     const user = await prisma.user.update({
@@ -313,7 +316,7 @@ router.put("/:id/status", authenticate, requireDirectRole("ERP_ADMIN"), async (r
       select: { id: true, email: true, isActive: true }
     });
 
-    await logAudit(req.user!.schoolId, req.user!.id, isActive ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED", "USER", user.id, { isActive }, req);
+    await logAudit(schoolId, req.user!.id, isActive ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED", "USER", user.id, { isActive }, req);
 
     res.json({ success: true, data: user });
   } catch (error) {
