@@ -189,7 +189,6 @@ export default function UserManagement() {
     } finally { setBusy(false); }
   };
   const deleteRole = async (role: RoleRecord) => {
-    if (role.isSystemRole) return;
     if (!confirm("Delete the role '" + role.name + "'? It cannot have staff assigned.")) return;
     try {
       await apiCall("/api/v1/roles/" + role.id, "DELETE");
