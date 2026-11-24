@@ -36,6 +36,29 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => {},
 });
 
+const STAFF_LANDING_ROUTES: Array<[string, string]> = [
+  ["admissions", "/admin/admissions"],
+  ["students", "/admin/students"],
+  ["academics", "/admin/teachers"],
+  ["examinations", "/admin/exams"],
+  ["finance", "/admin/fees"],
+  ["attendance", "/admin/attendance"],
+  ["transport", "/admin/transport"],
+  ["hostel", "/admin/hostel"],
+  ["library", "/admin/library"],
+  ["inventory", "/admin/assets"],
+  ["communications", "/admin/notifications"],
+  ["reports", "/admin/analytics"],
+  ["reception", "/admin/reception"],
+  ["discipline", "/admin/discipline"],
+  ["documents", "/admin/documents"],
+];
+
+function getStaffLandingPath(user: User): string {
+  const permissions = user.permissionGroup?.permissions ?? [];
+  return STAFF_LANDING_ROUTES.find(([module]) => permissions.includes(module + ".read"))?.[1] ?? "/admin";
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,9 +135,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Role-based route protection
     if (user) {
       const role = user.role.toLowerCase();
-      const targetRole = user.permissionGroupId || ["super_admin", "erp_admin", "admission_manager", "librarian", "asset_manager", "custom_staff"].includes(role)
-        ? "admin"
-        : role;
+      const isAssignedStaff = Boolean(user.permissionGroupId) ||
+        ["admission_manager", "librarian", "asset_manager", "custom_staff"].includes(role);
+      const targetRole = ["super_admin", "erp_admin"].includes(role) || isAssignedStaff ? "admin" : role;
+      const staffLandingPath = isAssignedStaff ? getStaffLandingPath(user) : "/admin";
 
       if (user.mustChangePassword && pathname !== "/change-password") {
         router.replace("/change-password");
@@ -125,7 +149,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       
-      // If authenticated user is on the root login page, redirect to dashboard
+      // Restricted dashboard users land directly in a permitted module. The
+      // shared ERP Admin overview contains institution-wide metrics and is not
+      // available to limited staff roles.
+      if (isAssignedStaff && (pathname === "/" || pathname === "/admin")) {
+        router.replace(staffLandingPath);
+        return;
+      }
+
+      // If authenticated user is on the root login page, redirect to dashboard.
       if (pathname === "/") {
         router.push(`/${targetRole}`);
         return;

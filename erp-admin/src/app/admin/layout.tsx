@@ -299,14 +299,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isErpAdmin = user?.role === "ERP_ADMIN";
   const assignedPermissions = user?.permissionGroup?.permissions ?? [];
   const currentModule = staffModuleForPath(pathname);
-  const isAllowedCurrentPage = isErpAdmin || pathname === "/admin" ||
+  const isAllowedCurrentPage = isErpAdmin ||
     (pathname.startsWith("/admin/users") ? isErpAdmin : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read")));
 
   const sidebarItems: SidebarItem[] = useMemo(() => {
     // 1. Top-Level Overview / Dashboard
-    const items: SidebarItem[] = [
-      { icon: "📊", label: "Dashboard", href: "/admin" },
-    ];
+    const items: SidebarItem[] = isErpAdmin
+      ? [{ icon: "📊", label: "Dashboard", href: "/admin" }]
+      : [];
 
     // 2. Canonical Groups Filtered by Strict Tenant Entitlements
     for (const group of NAV_GROUPS) {
