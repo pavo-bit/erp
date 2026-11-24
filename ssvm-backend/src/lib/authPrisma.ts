@@ -7,6 +7,23 @@ function buildExtendedAuthPrisma(baseClient: PrismaClient): PrismaClient {
   return baseClient.$extends({
     query: {
       user: {
+        async findMany({ args, query }) {
+          const phoneFilter = args.where?.phone as { in?: string[] } | undefined;
+          if (args.where?.role === "PARENT" && Array.isArray(phoneFilter?.in)) {
+            const rows = await baseClient.$queryRawUnsafe<
+              Array<{ auth_find_parent_users_by_phones: unknown }>
+            >(
+              `SELECT auth_find_parent_users_by_phones($1::text[]) AS auth_find_parent_users_by_phones`,
+              phoneFilter.in
+            );
+            return (
+              rows[0]?.auth_find_parent_users_by_phones as
+                | Awaited<ReturnType<typeof query>>
+                | undefined
+            ) ?? [];
+          }
+          return query(args);
+        },
         async findUnique({ args, query }) {
           if (args.where?.email) {
             const rows = await baseClient.$queryRawUnsafe<Array<{ auth_find_user_by_email: any }>>(

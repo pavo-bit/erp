@@ -214,24 +214,15 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
         `+91-${normalizedPhone.slice(0, 5)}-${normalizedPhone.slice(5)}`,
       ])];
 
-      const [userMatches, guardianMatches] = await Promise.all([
-        authDb.user.findMany({
-          where: { role: "PARENT", phone: { in: phoneCandidates }, deletedAt: null },
-          include: parentInclude,
-        }),
-        authDb.guardian.findMany({
-          where: { primaryPhone: { in: phoneCandidates } },
-          include: { user: { include: parentInclude } },
-        }),
-      ]);
+      // ssvm_auth cannot read users or guardians directly. This lookup is
+      // handled by a narrowly scoped SECURITY DEFINER function in authPrisma.
+      const userMatches = await authDb.user.findMany({
+        where: { role: "PARENT", phone: { in: phoneCandidates }, deletedAt: null },
+        include: parentInclude,
+      });
 
-      const matchedParents = new Map<string, any>();
+      const matchedParents = new Map<string, (typeof userMatches)[number]>();
       for (const match of userMatches) matchedParents.set(match.id, match);
-      for (const match of guardianMatches) {
-        if (match.user?.role === "PARENT" && !match.user.deletedAt) {
-          matchedParents.set(match.user.id, match.user);
-        }
-      }
       if (matchedParents.size === 1) {
         user = Array.from(matchedParents.values())[0];
       }

@@ -11,6 +11,7 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
   let schoolA: School;
   let schoolB: School;
   let userA: User;
+  let parentUserA: User;
 
   beforeAll(async () => {
     authPrisma = getAuthPrisma();
@@ -23,6 +24,23 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
     userA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
       return await tx.user.create({
         data: UserFactory.build({ schoolId: schoolA.id, role: "TEACHER" }),
+      });
+    });
+
+    userA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
+      return await tx.user.create({
+        data: UserFactory.build({ schoolId: schoolA.id, role: "TEACHER" }),
+      });
+    });
+
+    // Seed a Parent Portal account for the SECURITY DEFINER phone lookup test.
+    parentUserA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
+      return await tx.user.create({
+        data: UserFactory.build({
+          schoolId: schoolA.id,
+          role: "PARENT",
+          phone: "9876543210",
+        }),
       });
     });
 
@@ -89,6 +107,22 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
       expect(rows[0]?.auth_find_user_by_email).toBeDefined();
       expect(rows[0]?.auth_find_user_by_email.id).toBe(userA.id);
       expect(rows[0]?.auth_find_user_by_email.email).toBe(userA.email);
+    });
+
+    it("ALLOWS ssvm_auth to resolve parent accounts by registered phone without table access", async () => {
+      const rows = await authPrisma.$queryRawUnsafe<
+        Array<{ auth_find_parent_users_by_phones: Array<{ id: string; email: string; role: string }> }>
+      >(
+        `SELECT auth_find_parent_users_by_phones($1::text[]) AS auth_find_parent_users_by_phones`,
+        ["9876543210"]
+      );
+      const matches = rows[0]?.auth_find_parent_users_by_phones ?? [];
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toMatchObject({
+        id: parentUserA.id,
+        email: parentUserA.email,
+        role: "PARENT",
+      });
     });
   });
 
