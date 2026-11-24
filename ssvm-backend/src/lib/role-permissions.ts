@@ -21,6 +21,60 @@ export const STAFF_PERMISSION_MODULES = {
   documents: "Documents",
 } as const;
 
+/**
+ * Default staff permission groups shown to ERP Admins on first role-catalogue load.
+ * These are permission-group keys, not new Prisma Role enum values. Staff accounts
+ * continue to use CUSTOM_STAFF with a school-scoped permissionGroupId.
+ */
+export const STAFF_ROLE_TEMPLATES = [
+  {
+    roleKey: "ADMISSION_MANAGER",
+    name: "Admission Manager",
+    description: "Admissions, applicant processing, approvals, and student onboarding.",
+    permissions: [
+      "admissions.read", "admissions.create", "admissions.update", "admissions.approve",
+      "students.read", "students.create", "students.update",
+      "reception.read", "reception.create", "reception.update",
+      "documents.read", "documents.create",
+    ],
+  },
+  {
+    roleKey: "CUSTOM_ADMISSION_STAFF",
+    name: "Admission Staff",
+    description: "Admissions data entry, reception follow-up, and document preparation.",
+    permissions: [
+      "admissions.read", "admissions.create", "admissions.update",
+      "students.read",
+      "reception.read", "reception.create", "reception.update",
+      "documents.read", "documents.create",
+    ],
+  },
+  {
+    roleKey: "LIBRARIAN",
+    name: "Librarian",
+    description: "Library catalogue, circulation, and library records.",
+    permissions: ["library.read", "library.create", "library.update", "library.delete", "library.approve", "reports.read"],
+  },
+  {
+    roleKey: "ASSET_MANAGER",
+    name: "Asset Manager",
+    description: "School assets, inventory, and assigned procurement operations.",
+    permissions: [
+      "inventory.read", "inventory.create", "inventory.update", "inventory.approve",
+      "documents.read", "documents.create", "reports.read",
+    ],
+  },
+  {
+    roleKey: "CUSTOM_ASSET_MANAGER_STAFF",
+    name: "Asset Manager Staff",
+    description: "Asset and inventory entry, updates, and supporting documentation.",
+    permissions: [
+      "inventory.read", "inventory.create", "inventory.update",
+      "documents.read", "documents.create",
+    ],
+  },
+] as const;
+
 export const ADMIN_ASSISTED_PASSWORD_RESET_ROLES = [
   "ADMISSION_MANAGER",
   "LIBRARIAN",

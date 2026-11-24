@@ -2,40 +2,11 @@ import { Router, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
 import { authenticate, requireDirectRole, AuthRequest } from "../middleware/auth";
-import { normalizeStaffPermissions } from "../lib/role-permissions";
+import { normalizeStaffPermissions, STAFF_ROLE_TEMPLATES } from "../lib/role-permissions";
 import { createAuditLog } from "../lib/audit";
 
 const router = Router();
 router.use(authenticate, requireDirectRole("ERP_ADMIN"));
-
-const SYSTEM_ROLES = [
-  {
-    roleKey: "ADMISSION_MANAGER",
-    name: "Admission Manager",
-    description: "Admissions, applicant processing, and approved student onboarding.",
-    permissions: [
-      "admissions.read", "admissions.create", "admissions.update", "admissions.approve",
-      "students.read", "students.create", "students.update",
-      "reception.read", "reception.create", "reception.update",
-      "documents.read", "documents.create",
-    ],
-  },
-  {
-    roleKey: "LIBRARIAN",
-    name: "Librarian",
-    description: "Library catalogue, circulation, and library records.",
-    permissions: ["library.read", "library.create", "library.update", "library.delete", "library.approve", "reports.read"],
-  },
-  {
-    roleKey: "ASSET_MANAGER",
-    name: "Asset Manager",
-    description: "School assets, inventory, and assigned procurement operations.",
-    permissions: [
-      "inventory.read", "inventory.create", "inventory.update", "inventory.approve",
-      "documents.read", "documents.create", "reports.read",
-    ],
-  },
-] as const;
 
 const roleSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -63,7 +34,7 @@ async function audit(schoolId: string, actorId: string, action: string, roleId: 
 }
 
 async function ensureSystemRoles(schoolId: string) {
-  for (const role of SYSTEM_ROLES) {
+  for (const role of STAFF_ROLE_TEMPLATES) {
     await prisma.permissionGroup.upsert({
       where: { schoolId_roleKey: { schoolId, roleKey: role.roleKey } },
       create: {
