@@ -190,7 +190,7 @@ export default function UserManagement() {
   };
   const deleteRole = async (role: RoleRecord) => {
     if (role.isSystemRole) return;
-    if (!confirm("Delete the custom role '" + role.name + "'? It cannot have active staff assigned.")) return;
+    if (!confirm("Delete the role '" + role.name + "'? It cannot have staff assigned.")) return;
     try {
       await apiCall("/api/v1/roles/" + role.id, "DELETE");
       setNotice("Role deleted.");
@@ -293,7 +293,7 @@ export default function UserManagement() {
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button onClick={() => openEditRole(role)} title="Edit role and permissions" className="p-2 rounded-lg border border-border hover:bg-surface"><Pencil className="w-4 h-4" /></button>
-                  {!role.isSystemRole && <button onClick={() => void deleteRole(role)} title="Delete custom role" className="p-2 rounded-lg border border-red-200 text-danger hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>}
+                  <button onClick={() => void deleteRole(role)} title="Delete role when no staff are assigned" className="p-2 rounded-lg border border-red-200 text-danger hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
               <div className="mt-4 flex items-center justify-between text-xs text-text-secondary">

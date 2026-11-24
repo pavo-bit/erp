@@ -138,9 +138,8 @@ router.delete("/:id", async (req: AuthRequest, res: Response) => {
   if (!schoolId) return res.status(400).json({ success: false, error: "School context required" });
   const role = await prisma.permissionGroup.findFirst({ where: { id: String(req.params.id), schoolId } });
   if (!role) return res.status(404).json({ success: false, error: "Role not found" });
-  if (role.isSystemRole) return res.status(409).json({ success: false, error: "Built-in roles cannot be deleted. You can edit their permissions." });
   const assignedCount = await prisma.user.count({ where: { schoolId, permissionGroupId: role.id } });
-  if (assignedCount > 0) return res.status(409).json({ success: false, error: "Reassign or deactivate staff assigned to this role before deleting it." });
+  if (assignedCount > 0) return res.status(409).json({ success: false, error: "Reassign staff assigned to this role before deleting it." });
   await prisma.permissionGroup.update({ where: { id: role.id }, data: { isActive: false } });
   await audit(schoolId, req.user!.id, "ROLE_DELETED", role.id, { name: role.name }, req);
   return res.json({ success: true, message: "Role deleted" });
