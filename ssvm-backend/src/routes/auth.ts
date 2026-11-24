@@ -183,7 +183,6 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
         : phoneDigits.length === 12 && phoneDigits.startsWith("91")
           ? phoneDigits.slice(2)
           : "";
-    const lockoutKey = isPhoneLogin ? `parent-phone:${normalizedPhone || phoneDigits}` : loginIdentifier;
     const auditIdentifier = isPhoneLogin ? `mobile-****${normalizedPhone.slice(-4)}` : loginIdentifier;
     const parentInclude = { guardian: { include: { students: true } }, alumni: true };
     let user: any = null;
@@ -243,6 +242,9 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
       res.status(401).json({ success: false, error: "Invalid credentials" });
       return;
     }
+    // Share one lockout counter across a parent's email and mobile sign-in identifiers.
+    const lockoutKey = user.email;
+
     if (portal === "parent-portal" && user.role !== "PARENT") {
       wrongPortalDenialsTotal.inc();
       res.status(403).json({ success: false, error: "This account is not authorised for the Parent App" });
