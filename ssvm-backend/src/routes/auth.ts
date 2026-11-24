@@ -175,7 +175,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
     const { email: loginIdentifier, password, portal } = req.body;
     const authDb = getAuthPrisma();
     const isPhoneLogin = !loginIdentifier.includes("@");
-    const phoneDigits = isPhoneLogin ? loginIdentifier.replace(/\\D/g, "") : "";
+    const phoneDigits = isPhoneLogin ? loginIdentifier.replace(/\D/g, "") : "";
     const normalizedPhone = phoneDigits.length === 10
       ? phoneDigits
       : phoneDigits.length === 11 && phoneDigits.startsWith("0")
@@ -191,7 +191,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
     if (isPhoneLogin) {
       // Phone sign-in is intentionally limited to the Parent Portal.
       // The exact phone must resolve to one parent account; shared/ambiguous numbers fail closed.
-      if (portal !== "parent-portal" || !/^[6-9]\\d{9}$/.test(normalizedPhone)) {
+      if (portal !== "parent-portal" || !/^[6-9]\d{9}$/.test(normalizedPhone)) {
         res.status(401).json({ success: false, error: "Invalid credentials" });
         return;
       }
