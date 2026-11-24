@@ -9,7 +9,7 @@ import { jwtVerificationTotal, wrongPortalDenialsTotal } from "./metrics";
 import { setAuthenticatedSchoolContext } from "./school-context.middleware";
 import { getAuthPrisma } from "../lib/authPrisma";
 import { SupportSessionService } from "../services/support-session.service";
-import { canUseAssignedRole, hasStaffRequestPermission, permissionForRequest } from "../lib/role-permissions";
+import { canUseAssignedRole, hasStaffRequestPermission, permissionForRequest, requiresAdminAssistedPasswordReset } from "../lib/role-permissions";
 
 // ═══════════════════════════════════════════
 // Types
@@ -348,7 +348,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     // Assigned staff permissions are bound to a server-side session. A password
     // reset deactivates every session; a later login must create a fresh sid.
-    if (user.permissionGroupId && !("impersonated" in payload && payload.impersonated === true)) {
+    if (requiresAdminAssistedPasswordReset(user.role, user.permissionGroupId) && !("impersonated" in payload && payload.impersonated === true)) {
       const sessionId = "sid" in payload && typeof payload.sid === "string" ? payload.sid : null;
       if (!sessionId) {
         res.status(401).json({ success: false, error: "Staff session is invalid. Please sign in again.", code: "SESSION_REVOKED" });

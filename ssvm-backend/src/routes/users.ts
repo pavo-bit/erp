@@ -7,6 +7,7 @@ import { authenticate, requireDirectRole, AuthRequest, hashPassword } from "../m
 import { parsePaginationParams, paginatedQuery } from "../lib/paginate";
 import { mailService } from "../services/mail.service";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
+import { requiresAdminAssistedPasswordReset } from "../lib/role-permissions";
 
 const router = Router();
 
@@ -320,8 +321,9 @@ router.put("/:id/reset-password", authenticate, requireDirectRole("ERP_ADMIN"), 
     if (isProtectedAccount(existing)) {
       return res.status(403).json({ success: false, error: "Protected account cannot be modified" });
     }
-    if (existing.role === "SUPER_ADMIN" || existing.role === "ERP_ADMIN") {
-      return res.status(404).json({ success: false, error: "User not found" });
+    if (existing.role === "SUPER_ADMIN" || existing.role === "ERP_ADMIN" ||
+        !requiresAdminAssistedPasswordReset(existing.role, existing.permissionGroupId)) {
+      return res.status(404).json({ success: false, error: "Staff account not found" });
     }
 
     const rawToken = crypto.randomBytes(32).toString("hex");
