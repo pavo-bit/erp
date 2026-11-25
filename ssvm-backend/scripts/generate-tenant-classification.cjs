@@ -259,9 +259,27 @@ function assertCurrentFile(filePath, expectedText) {
     const currentSet = new Set(currentModels);
     const newModels = models.map((model) => model.model).filter((model) => !currentSet.has(model));
     const removedModels = currentModels.filter((model) => !byName.has(model));
+    const currentLines = currentText.trimEnd().split("\n");
+    const expectedLines = expectedText.trimEnd().split("\n");
+    let firstMismatch = -1;
+    const lineLimit = Math.min(currentLines.length, expectedLines.length);
+    for (let index = 0; index < lineLimit; index += 1) {
+      if (currentLines[index] !== expectedLines[index]) {
+        firstMismatch = index;
+        break;
+      }
+    }
+    const mismatchDetails = firstMismatch >= 0
+      ? [
+          `First generated JSON mismatch at line ${firstMismatch + 1}:`,
+          `  current:  ${currentLines[firstMismatch] ?? "<missing>"}`,
+          `  expected: ${expectedLines[firstMismatch] ?? "<missing>"}`,
+        ].join("\\n")
+      : `Line count differs (current ${currentLines.length}, expected ${expectedLines.length}).`;
     const detail = [
       newModels.length > 0 ? `New unclassified models: ${newModels.join(", ")}` : "Classification metadata is stale.",
       removedModels.length > 0 ? `Removed models still listed: ${removedModels.join(", ")}` : "",
+      mismatchDetails,
     ].filter(Boolean).join(" ");
     throw new Error(`${path.relative(repoRoot, filePath)} does not match Prisma DMMF. ${detail} Run the generator with --write and review all UNVERIFIED classifications.`);
   }
