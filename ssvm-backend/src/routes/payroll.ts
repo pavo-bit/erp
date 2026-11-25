@@ -7,11 +7,17 @@ import logger from "../lib/logger";
 import { LedgerService } from "../services/ledger.service";
 import {
   calculateStatutoryDeductions,
+  classifyWageComponents,
+  getEsiContributionPeriod,
+  inferWageClassification,
   prorateMonthlyAmount,
   roundMoney,
+  roundMoneyDecimal,
   StatutorySetting,
   EmployeeStatutoryProfile,
+  VALID_WAGE_CLASSIFICATIONS,
 } from "../lib/payroll-calculator";
+import { sumDecimals, toDecimal } from "../lib/money";
 import {
   ELIGIBLE_EMPLOYEE_ROLES,
   EmployeeEligibilityError,
@@ -151,6 +157,11 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
       res.status(400).json({ success: false, error: "Invalid salary component. Use EARNING/DEDUCTION and FIXED/PERCENT_OF_BASIC." });
       return;
     }
+    if (component.statutoryClassification !== undefined &&
+        !(VALID_WAGE_CLASSIFICATIONS as readonly string[]).includes(String(component.statutoryClassification).toUpperCase())) {
+      res.status(400).json({ success: false, error: "Invalid statutoryClassification for salary component." });
+      return;
+    }
     const amount = Number(component.amount ?? 0);
     const percentage = Number(component.percentage ?? 0);
     if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(percentage) || percentage < 0 ||
@@ -186,13 +197,15 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
       for (let index = 0; index < components.length; index += 1) {
         const component = components[index];
         const id = randomUUID();
+        const code = String(component.code).toUpperCase();
         const kind = String(component.kind).toUpperCase();
         const calculation = String(component.calculation).toUpperCase();
-        const amount = calculation === "FIXED" ? roundMoney(Number(component.amount ?? 0)) : null;
-        const percentage = calculation === "PERCENT_OF_BASIC" ? roundMoney(Number(component.percentage ?? 0)) : null;
+        const statutoryClassification = inferWageClassification(code, component.statutoryClassification);
+        const amount = calculation === "FIXED" ? roundMoney(toDecimal(component.amount ?? 0)) : null;
+        const percentage = calculation === "PERCENT_OF_BASIC" ? roundMoney(toDecimal(component.percentage ?? 0)) : null;
         await tx.$executeRawUnsafe(
-          'INSERT INTO "salary_components" ("id", "schoolId", "assignmentId", "code", "name", "kind", "calculation", "amount", "percentage", "isActive", "sortOrder", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, $10, NOW())',
-          id, schoolId, assignmentId, String(component.code).toUpperCase(), String(component.name).trim(), kind, calculation, amount, percentage, index,
+          'INSERT INTO "salary_components" ("id", "schoolId", "assignmentId", "code", "name", "kind", "calculation", "statutoryClassification", "amount", "percentage", "isActive", "sortOrder", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, $11, NOW())',
+          id, schoolId, assignmentId, code, String(component.name).trim(), kind, calculation, statutoryClassification, amount, percentage, index,
         );
       }
       await audit(tx, schoolId, req.user!.id, "SALARY_ASSIGNMENT_CREATED", "SalaryAssignment", assignmentId, {
@@ -480,6 +493,9 @@ router.put("/statutory-settings/:code", authenticate, erpAdmin, async (req: Auth
   }
   const enabled = Boolean(req.body?.enabled);
   const config = objectValue(req.body?.config);
+  const effectiveFrom = isValidDateKey(req.body?.effectiveFrom)
+    ? String(req.body.effectiveFrom)
+    : new Date().toISOString().slice(0, 10);
   if (code === "PT" && enabled && String(config.stateCode ?? "").toUpperCase() !== "ODISHA") {
     res.status(400).json({ success: false, error: "This payroll configuration currently supports Odisha professional-tax rules only." });
     return;
@@ -487,21 +503,46 @@ router.put("/statutory-settings/:code", authenticate, erpAdmin, async (req: Auth
   try {
     const row = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
       const existing = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = $2 LIMIT 1',
+        'SELECT "id", "version" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = $2 LIMIT 1 FOR UPDATE',
         schoolId, code,
       );
       const id = existing[0]?.id ?? randomUUID();
+      const nextVersion = existing.length ? Number(existing[0].version ?? 1) + 1 : 1;
+      const resolvedConfig = Object.keys(config).length ? config : DEFAULT_STATUTORY[code].config;
       await tx.$executeRawUnsafe(
-        'INSERT INTO "payroll_statutory_settings" ("id", "schoolId", "code", "enabled", "config", "updatedById", "updatedAt") VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW()) ON CONFLICT ("schoolId", "code") DO UPDATE SET "enabled" = EXCLUDED."enabled", "config" = EXCLUDED."config", "updatedById" = EXCLUDED."updatedById", "updatedAt" = NOW()',
-        id, schoolId, code, enabled, jsonValue(config, DEFAULT_STATUTORY[code].config), req.user!.id,
+        'INSERT INTO "payroll_statutory_settings" ("id", "schoolId", "code", "enabled", "config", "version", "effectiveFrom", "updatedById", "updatedAt") VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::date, $8, NOW()) ON CONFLICT ("schoolId", "code") DO UPDATE SET "enabled" = EXCLUDED."enabled", "config" = EXCLUDED."config", "version" = EXCLUDED."version", "effectiveFrom" = EXCLUDED."effectiveFrom", "updatedById" = EXCLUDED."updatedById", "updatedAt" = NOW()',
+        id, schoolId, code, enabled, jsonValue(resolvedConfig, DEFAULT_STATUTORY[code].config), nextVersion, effectiveFrom, req.user!.id,
       );
-      await audit(tx, schoolId, req.user!.id, "PAYROLL_STATUTORY_SETTING_CHANGED", "PayrollStatutorySetting", id, { code, enabled });
-      return { id, code, enabled, config };
+      await tx.$executeRawUnsafe(
+        'INSERT INTO "payroll_statutory_setting_history" ("id", "schoolId", "code", "enabled", "config", "effectiveFrom", "version", "editedById", "createdAt") VALUES ($1, $2, $3, $4, $5::jsonb, $6::date, $7, $8, NOW())',
+        randomUUID(), schoolId, code, enabled, jsonValue(resolvedConfig, DEFAULT_STATUTORY[code].config), effectiveFrom, nextVersion, req.user!.id,
+      );
+      await audit(tx, schoolId, req.user!.id, "PAYROLL_STATUTORY_SETTING_CHANGED", "PayrollStatutorySetting", id, {
+        code, enabled, version: nextVersion, effectiveFrom,
+      });
+      return { id, code, enabled, config: resolvedConfig, version: nextVersion, effectiveFrom };
     });
     res.json({ success: true, data: row });
   } catch (error) {
     logger.error({ err: error }, "Update statutory setting failed");
     res.status(500).json({ success: false, error: "Unable to update statutory setting" });
+  }
+});
+
+router.get("/statutory-settings/history", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  try {
+    const history = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
+      tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "code", "enabled", "config", "effectiveFrom"::text AS "effectiveFrom", "version", "editedById", "approvedById", "approvedAt", "createdAt" FROM "payroll_statutory_setting_history" WHERE "schoolId" = $1 ORDER BY "createdAt" DESC, "version" DESC LIMIT 200',
+        schoolId,
+      ),
+    );
+    res.json({ success: true, data: history });
+  } catch (error) {
+    logger.error({ err: error }, "Read statutory setting history failed");
+    res.status(500).json({ success: false, error: "Unable to load statutory setting history" });
   }
 });
 
@@ -721,7 +762,7 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
 
       const assignmentIds = assignments.map((row) => String(row.id));
       const components = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id", "assignmentId", "code", "name", "kind", "calculation", "amount", "percentage" FROM "salary_components" WHERE "schoolId" = $1 AND "assignmentId" = ANY($2::text[]) AND "isActive" = TRUE ORDER BY "sortOrder"',
+        'SELECT "id", "assignmentId", "code", "name", "kind", "calculation", "statutoryClassification", "amount", "percentage" FROM "salary_components" WHERE "schoolId" = $1 AND "assignmentId" = ANY($2::text[]) AND "isActive" = TRUE ORDER BY "sortOrder"',
         schoolId, assignmentIds,
       );
       const calendarRows = await tx.$queryRawUnsafe<RawRow[]>(
@@ -732,17 +773,54 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
         'SELECT "userId", "date"::text AS "dateKey", "units", "isPaid" FROM "payroll_absences" WHERE "schoolId" = $1 AND "date" BETWEEN $2::date AND $3::date',
         schoolId, periodStart, periodEnd,
       );
-      const settingRows = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "code", "enabled", "config" FROM "payroll_statutory_settings" WHERE "schoolId" = $1',
-        schoolId,
-      );
+      const [settingRows, historyRows] = await Promise.all([
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT "code", "enabled", "config", "version", "effectiveFrom"::text AS "effectiveFrom" FROM "payroll_statutory_settings" WHERE "schoolId" = $1',
+          schoolId,
+        ),
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT DISTINCT ON ("code") "code", "enabled", "config", "version", "effectiveFrom"::text AS "effectiveFrom" FROM "payroll_statutory_setting_history" WHERE "schoolId" = $1 AND "effectiveFrom" <= $2::date ORDER BY "code", "effectiveFrom" DESC, "version" DESC',
+          schoolId, periodEnd,
+        ),
+      ]);
       const settings: Record<string, StatutorySetting> = {};
       for (const [code, defaults] of Object.entries(DEFAULT_STATUTORY)) {
         settings[code] = { enabled: defaults.enabled, config: defaults.config };
       }
       for (const row of settingRows) {
         const code = String(row.code);
-        if (settings[code]) settings[code] = { enabled: Boolean(row.enabled), config: objectValue(row.config) };
+        if (settings[code]) {
+          settings[code] = {
+            enabled: Boolean(row.enabled),
+            config: objectValue(row.config),
+            version: Number(row.version ?? 1),
+            effectiveFrom: row.effectiveFrom ? dateKey(row.effectiveFrom) : undefined,
+          };
+        }
+      }
+      for (const row of historyRows) {
+        const code = String(row.code);
+        if (settings[code]) {
+          settings[code] = {
+            enabled: Boolean(row.enabled),
+            config: objectValue(row.config),
+            version: Number(row.version ?? 1),
+            effectiveFrom: dateKey(row.effectiveFrom),
+          };
+        }
+      }
+
+      // Server-side ESIC contribution-period continuation check across prior runs in the same Apr-Sep / Oct-Mar period
+      const esiPeriod = getEsiContributionPeriod(month, year);
+      const esiEligibleUserIds = new Set<string>();
+      if (esiPeriod.monthsInSamePeriodBeforeCurrent.length > 0) {
+        const priorMonths = esiPeriod.monthsInSamePeriodBeforeCurrent.map((m) => m.month);
+        const priorYears = esiPeriod.monthsInSamePeriodBeforeCurrent.map((m) => m.year);
+        const priorEsiRows = await tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT DISTINCT i."userId" FROM "payroll_items" i INNER JOIN "payroll_runs" r ON r."id" = i."runId" AND r."schoolId" = i."schoolId" WHERE i."schoolId" = $1 AND r."status" IN (\'APPROVED\', \'LOCKED\', \'PAID\') AND EXISTS (SELECT 1 FROM jsonb_array_elements(i."componentSnapshot") elem WHERE elem->>\'code\' = \'ESI\' AND (elem->>\'amount\')::numeric > 0) AND EXISTS (SELECT 1 FROM unnest($2::int[], $3::int[]) AS p(m, y) WHERE r."month" = p.m AND r."year" = p.y)',
+          schoolId, priorMonths, priorYears,
+        );
+        for (const row of priorEsiRows) esiEligibleUserIds.add(String(row.userId));
       }
 
       const componentsByAssignment = new Map<string, RawRow[]>();
@@ -776,18 +854,18 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
       }
 
       const payrollItems: RawRow[] = [];
-      let totalGross = 0;
-      let totalDeductions = 0;
-      let totalNet = 0;
+      let totalGrossDec = new Prisma.Decimal(0);
+      let totalDeductionsDec = new Prisma.Decimal(0);
+      let totalNetDec = new Prisma.Decimal(0);
 
       for (const [employeeUserId, employeeAssignments] of grouped) {
-        let employeeBasicPay = 0;
-        let grossEarnings = 0;
-        let otherDeductions = 0;
-        let unpaidUnits = 0;
-        let basicAndDa = 0;
+        let employeeBasicPayDec = new Prisma.Decimal(0);
+        let grossEarningsDec = new Prisma.Decimal(0);
+        let otherDeductionsDec = new Prisma.Decimal(0);
+        let unpaidUnitsDec = new Prisma.Decimal(0);
         const usedAssignmentIds: string[] = [];
         const componentSnapshot: RawRow[] = [];
+        const earnedComponentsForClassification: Array<{ code: string; kind: string; amount: number; statutoryClassification?: string }> = [];
         let latestProfile: EmployeeStatutoryProfile = {};
         let latestProfileDate = "";
         let latestName = "";
@@ -801,8 +879,8 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           if (monthCalendar.length !== expectedCalendarDays) throw new Error("CALENDAR_INCOMPLETE:" + calendarCode);
           const monthScheduledUnits = monthCalendar
             .filter((day) => String(day.dayType).toUpperCase() === "WORKING")
-            .reduce((sum, day) => sum + Number(day.scheduledUnits), 0);
-          if (monthScheduledUnits <= 0) throw new Error("CALENDAR_NOT_CONFIGURED:" + calendarCode);
+            .reduce<Prisma.Decimal>((sum, day) => sum.add(toDecimal(day.scheduledUnits)), new Prisma.Decimal(0));
+          if (monthScheduledUnits.lte(0)) throw new Error("CALENDAR_NOT_CONFIGURED:" + calendarCode);
 
           const start = dateKey(assignment.effectiveFrom) > periodStart ? dateKey(assignment.effectiveFrom) : periodStart;
           const assignmentEnd = assignment.effectiveTo ? dateKey(assignment.effectiveTo) : periodEnd;
@@ -813,18 +891,16 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
             String(day.dayType).toUpperCase() === "WORKING" &&
             dateKey(day.dateKey) >= start && dateKey(day.dateKey) <= end
           );
-          const segmentScheduledUnits = segmentDays.reduce((sum, day) => sum + Number(day.scheduledUnits), 0);
-          const dayByDate = new Map(segmentDays.map((day) => [dateKey(day.dateKey), Number(day.scheduledUnits)]));
-          const unpaidAbsences = (absencesByUser.get(employeeUserId) ?? [])
+          const segmentScheduledUnits = segmentDays.reduce<Prisma.Decimal>((sum, day) => sum.add(toDecimal(day.scheduledUnits)), new Prisma.Decimal(0));
+          const dayByDate = new Map(segmentDays.map((day) => [dateKey(day.dateKey), toDecimal(day.scheduledUnits)]));
+          const unpaidAbsencesDec = (absencesByUser.get(employeeUserId) ?? [])
             .filter((absence) => !Boolean(absence.isPaid) && dayByDate.has(dateKey(absence.dateKey)))
-            .reduce((sum, absence) => sum + Math.min(Number(absence.units), dayByDate.get(dateKey(absence.dateKey)) ?? 0), 0);
-          const payableUnits = Math.max(0, segmentScheduledUnits - unpaidAbsences);
-          const factorPay = payableUnits / monthScheduledUnits;
-          const monthlyBasic = Number(assignment.basicPay);
-          const earnedBasic = prorateMonthlyAmount(monthlyBasic, payableUnits, monthScheduledUnits);
-          employeeBasicPay += earnedBasic;
-          basicAndDa += earnedBasic;
-          unpaidUnits += unpaidAbsences;
+            .reduce<Prisma.Decimal>((sum, absence) => sum.add(Prisma.Decimal.min(toDecimal(absence.units), dayByDate.get(dateKey(absence.dateKey)) ?? new Prisma.Decimal(0))), new Prisma.Decimal(0));
+          const payableUnitsDec = Prisma.Decimal.max(new Prisma.Decimal(0), segmentScheduledUnits.sub(unpaidAbsencesDec));
+          const monthlyBasicDec = toDecimal(assignment.basicPay);
+          const earnedBasic = prorateMonthlyAmount(monthlyBasicDec, payableUnitsDec, monthScheduledUnits);
+          employeeBasicPayDec = employeeBasicPayDec.add(toDecimal(earnedBasic));
+          unpaidUnitsDec = unpaidUnitsDec.add(unpaidAbsencesDec);
           usedAssignmentIds.push(String(assignment.id));
 
           const profile = objectValue(assignment.statutoryProfile) as EmployeeStatutoryProfile;
@@ -840,48 +916,61 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           for (const component of componentsByAssignment.get(String(assignment.id)) ?? []) {
             const kind = String(component.kind).toUpperCase();
             const calculation = String(component.calculation).toUpperCase();
-            const monthlyValue = calculation === "PERCENT_OF_BASIC"
-              ? monthlyBasic * Number(component.percentage ?? 0) / 100
-              : Number(component.amount ?? 0);
-            const earnedAmount = prorateMonthlyAmount(monthlyValue, payableUnits, monthScheduledUnits);
+            const monthlyValueDec = calculation === "PERCENT_OF_BASIC"
+              ? monthlyBasicDec.mul(toDecimal(component.percentage ?? 0)).div(100)
+              : toDecimal(component.amount ?? 0);
+            const earnedAmount = prorateMonthlyAmount(monthlyValueDec, payableUnitsDec, monthScheduledUnits);
+            const statutoryClassification = inferWageClassification(
+              String(component.code),
+              component.statutoryClassification ? String(component.statutoryClassification) : undefined,
+            );
             componentSnapshot.push({
               code: component.code,
               name: component.name,
               kind,
               calculation,
-              monthlyValue: roundMoney(monthlyValue),
+              statutoryClassification,
+              monthlyValue: roundMoney(monthlyValueDec),
               amount: earnedAmount,
             });
             if (kind === "EARNING") {
-              grossEarnings += earnedAmount;
-              if (String(component.code).toUpperCase() === "DA") basicAndDa += earnedAmount;
+              grossEarningsDec = grossEarningsDec.add(toDecimal(earnedAmount));
+              earnedComponentsForClassification.push({
+                code: String(component.code),
+                kind,
+                amount: earnedAmount,
+                statutoryClassification,
+              });
             } else {
-              otherDeductions += earnedAmount;
+              otherDeductionsDec = otherDeductionsDec.add(toDecimal(earnedAmount));
             }
           }
-          if (unpaidAbsences > 0) {
+          if (unpaidAbsencesDec.gt(0)) {
             componentSnapshot.push({
               code: "LOSS_OF_PAY",
               name: "Loss of pay",
               kind: "INFORMATION",
-              scheduledUnits: segmentScheduledUnits,
-              unpaidUnits: unpaidAbsences,
-              payableUnits,
+              scheduledUnits: roundMoney(segmentScheduledUnits),
+              unpaidUnits: roundMoney(unpaidAbsencesDec),
+              payableUnits: roundMoney(payableUnitsDec),
             });
           }
         }
 
-        const gross = roundMoney(employeeBasicPay + grossEarnings);
+        const grossDec = roundMoneyDecimal(employeeBasicPayDec.add(grossEarningsDec));
+        const wageSummary = classifyWageComponents(employeeBasicPayDec, earnedComponentsForClassification);
         const statutory = calculateStatutoryDeductions({
-          grossRemuneration: gross,
-          basicAndDa,
+          grossRemuneration: grossDec,
+          basicAndDa: wageSummary.basicAndDa,
           month,
           profile: latestProfile,
           settings,
+          wageSummary,
+          esiPeriodEligible: esiEligibleUserIds.has(employeeUserId),
         });
-        const totalEmployeeDeductions = roundMoney(otherDeductions + statutory.totalEmployeeDeductions);
-        const netPay = roundMoney(gross - totalEmployeeDeductions);
-        if (netPay < 0) throw new Error("NEGATIVE_NET_PAY:" + latestName);
+        const totalEmployeeDeductionsDec = roundMoneyDecimal(otherDeductionsDec.add(toDecimal(statutory.totalEmployeeDeductions)));
+        const netPayDec = roundMoneyDecimal(grossDec.sub(totalEmployeeDeductionsDec));
+        if (netPayDec.lt(0)) throw new Error("NEGATIVE_NET_PAY:" + latestName);
 
         const item = {
           id: randomUUID(),
@@ -889,19 +978,19 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           employeeName: latestName,
           employeeId: latestEmployeeId,
           employeeRole: latestRole,
-          basicPay: roundMoney(employeeBasicPay),
-          grossEarnings: roundMoney(gross),
+          basicPay: roundMoney(employeeBasicPayDec),
+          grossEarnings: grossDec.toNumber(),
           statutoryDeductions: statutory.totalEmployeeDeductions,
-          otherDeductions: roundMoney(otherDeductions),
-          netPay,
-          scheduledUnits: roundMoney(employeeAssignments.reduce((sum, assignment) => {
+          otherDeductions: roundMoney(otherDeductionsDec),
+          netPay: netPayDec.toNumber(),
+          scheduledUnits: roundMoney(employeeAssignments.reduce<Prisma.Decimal>((sum, assignment) => {
             const code = String(assignment.calendarCode || "SCHOOL");
             const days = calendarByCode.get(code) ?? [];
             const start = dateKey(assignment.effectiveFrom) > periodStart ? dateKey(assignment.effectiveFrom) : periodStart;
             const end = assignment.effectiveTo && dateKey(assignment.effectiveTo) < periodEnd ? dateKey(assignment.effectiveTo) : periodEnd;
-            return sum + days.filter((day) => String(day.dayType).toUpperCase() === "WORKING" && dateKey(day.dateKey) >= start && dateKey(day.dateKey) <= end).reduce((n, day) => n + Number(day.scheduledUnits), 0);
-          }, 0)),
-          unpaidUnits: roundMoney(unpaidUnits),
+            return sum.add(days.filter((day) => String(day.dayType).toUpperCase() === "WORKING" && dateKey(day.dateKey) >= start && dateKey(day.dateKey) <= end).reduce<Prisma.Decimal>((n, day) => n.add(toDecimal(day.scheduledUnits)), new Prisma.Decimal(0)));
+          }, new Prisma.Decimal(0))),
+          unpaidUnits: roundMoney(unpaidUnitsDec),
           componentSnapshot: componentSnapshot.concat(
             Object.entries(statutory.employeeDeductions).map(([code, amount]) => ({ code, name: code + " deduction", kind: "STATUTORY_DEDUCTION", amount })),
           ),
@@ -909,16 +998,20 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           salaryAssignmentIds: usedAssignmentIds,
         };
         payrollItems.push(item);
-        totalGross += gross;
-        totalDeductions += totalEmployeeDeductions;
-        totalNet += netPay;
+        totalGrossDec = totalGrossDec.add(grossDec);
+        totalDeductionsDec = totalDeductionsDec.add(totalEmployeeDeductionsDec);
+        totalNetDec = totalNetDec.add(netPayDec);
       }
 
       if (!payrollItems.length) throw new Error("NO_PAYROLL_ITEMS");
 
+      const totalGross = roundMoney(totalGrossDec);
+      const totalDeductions = roundMoney(totalDeductionsDec);
+      const totalNet = roundMoney(totalNetDec);
+
       await tx.$executeRawUnsafe(
-        'INSERT INTO "payroll_runs" ("id", "schoolId", "month", "year", "periodStart", "periodEnd", "status", "totalGross", "totalDeductions", "totalNet", "createdById", "createdAt") VALUES ($1, $2, $3, $4, $5::date, $6::date, \'DRAFT\', $7, $8, $9, $10, NOW())',
-        runId, schoolId, month, year, periodStart, periodEnd, roundMoney(totalGross), roundMoney(totalDeductions), roundMoney(totalNet), req.user!.id,
+        'INSERT INTO "payroll_runs" ("id", "schoolId", "month", "year", "periodStart", "periodEnd", "status", "totalGross", "totalDeductions", "totalNet", "statutorySnapshot", "createdById", "createdAt") VALUES ($1, $2, $3, $4, $5::date, $6::date, \'DRAFT\', $7, $8, $9, $10::jsonb, $11, NOW())',
+        runId, schoolId, month, year, periodStart, periodEnd, totalGross, totalDeductions, totalNet, JSON.stringify(settings), req.user!.id,
       );
       for (const item of payrollItems) {
         await tx.$executeRawUnsafe(
@@ -1087,14 +1180,17 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
         'SELECT "employerContributions" FROM "payroll_items" WHERE "schoolId" = $1 AND "runId" = $2',
         schoolId, runId,
       );
-      const employerContributions = items.reduce((total, item) =>
-        total + Object.values(objectValue(item.employerContributions)).reduce((sum, amount) => sum + Number(amount || 0), 0), 0,
+      const employerContributionsDec = roundMoneyDecimal(
+        sumDecimals(...items.flatMap((item) => Object.values(objectValue(item.employerContributions)) as Array<string | number>)),
       );
-      const gross = Number(run.totalGross);
-      const deductions = Number(run.totalDeductions);
-      const net = Number(run.totalNet);
-      if (![gross, deductions, net, employerContributions].every(Number.isFinite) || gross <= 0 || deductions < 0 || net < 0 ||
-          Math.abs(roundMoney(gross - deductions - net)) > 0.01) {
+      const employerContributions = employerContributionsDec.toNumber();
+      const grossDec = roundMoneyDecimal(toDecimal(run.totalGross));
+      const deductionsDec = roundMoneyDecimal(toDecimal(run.totalDeductions));
+      const netDec = roundMoneyDecimal(toDecimal(run.totalNet));
+      const gross = grossDec.toNumber();
+      const deductions = deductionsDec.toNumber();
+      const net = netDec.toNumber();
+      if (grossDec.lte(0) || deductionsDec.lt(0) || netDec.lt(0) || !grossDec.sub(deductionsDec).sub(netDec).eq(0)) {
         throw new Error("PAYROLL_TOTALS_INVALID");
       }
       if (deductions > 0 && !ledgerConfig.employeeDeductionsPayableCode) throw new Error("EMPLOYEE_DEDUCTIONS_LEDGER_CONFIG_REQUIRED");

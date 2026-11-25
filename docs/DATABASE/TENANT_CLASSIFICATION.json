@@ -1,11 +1,11 @@
 {
   "schema": "ssvm-backend/prisma/schema.prisma",
   "generatedBy": "ssvm-backend/scripts/generate-tenant-classification.cjs",
-  "modelCount": 229,
-  "directCount": 148,
+  "modelCount": 230,
+  "directCount": 149,
   "indirectCount": 50,
   "globalCount": 31,
-  "tenantModelsWithMigrations": 198,
+  "tenantModelsWithMigrations": 199,
   "tenantModelsMissingMigrations": 0,
   "verification": "UNVERIFIED",
   "score": 0,
@@ -5260,6 +5260,30 @@
       "score": 0
     },
     {
+      "model": "PayrollStatutorySettingHistory",
+      "table": "payroll_statutory_setting_history",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
       "model": "Permission",
       "table": "permissions",
       "migrationCoverage": "PRESENT",
@@ -6778,6 +6802,13 @@
         {
           "relation": "payrollStatutorySettings",
           "relatedModel": "PayrollStatutorySetting",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "payrollStatutorySettingHistory",
+          "relatedModel": "PayrollStatutorySettingHistory",
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []

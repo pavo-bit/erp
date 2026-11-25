@@ -5249,6 +5249,30 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "PayrollStatutorySettingHistory": {
+    "model": "PayrollStatutorySettingHistory",
+    "table": "payroll_statutory_setting_history",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "Permission": {
     "model": "Permission",
     "table": "permissions",
@@ -6768,6 +6792,13 @@ export const TENANT_CLASSIFICATION = {
       {
         "relation": "payrollStatutorySettings",
         "relatedModel": "PayrollStatutorySetting",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollStatutorySettingHistory",
+        "relatedModel": "PayrollStatutorySettingHistory",
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
@@ -10071,6 +10102,7 @@ export const TENANT_MODEL_NAMES = [
   "PayrollItem",
   "PayrollRun",
   "PayrollStatutorySetting",
+  "PayrollStatutorySettingHistory",
   "PermissionGroup",
   "PipelineStage",
   "PolicyDefinition",
@@ -10271,6 +10303,7 @@ export const TENANT_RLS_MODELS = [
   "PayrollItem",
   "PayrollRun",
   "PayrollStatutorySetting",
+  "PayrollStatutorySettingHistory",
   "PermissionGroup",
   "PipelineStage",
   "PolicyDefinition",
@@ -10471,6 +10504,7 @@ export const TENANT_RLS_TABLES = [
   "payroll_items",
   "payroll_runs",
   "payroll_statutory_settings",
+  "payroll_statutory_setting_history",
   "permission_groups",
   "PipelineStage",
   "PolicyDefinition",

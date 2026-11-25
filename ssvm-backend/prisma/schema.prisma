@@ -124,6 +124,7 @@ model School {
   payrollCalendarDays       PayrollCalendarDay[]
   payrollAbsences           PayrollAbsence[]
   payrollStatutorySettings  PayrollStatutorySetting[]
+  payrollStatutorySettingHistory PayrollStatutorySettingHistory[]
   scholarships                                                          Scholarship[]
   archive                                                               SchoolArchive?
   schoolFeatures                                                        SchoolFeature[]
@@ -1132,20 +1133,21 @@ model SalaryAssignment {
 }
 
 model SalaryComponent {
-  id           String           @id @default(cuid())
-  schoolId     String
-  assignmentId String
-  code         String
-  name         String
-  kind         String
-  calculation  String
-  amount       Decimal?         @db.Decimal(14, 2)
-  percentage   Decimal?         @db.Decimal(7, 4)
-  isActive     Boolean          @default(true)
-  sortOrder    Int              @default(0)
-  createdAt    DateTime         @default(now())
-  school       School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  assignment   SalaryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  id                      String           @id @default(cuid())
+  schoolId                String
+  assignmentId            String
+  code                    String
+  name                    String
+  kind                    String
+  calculation             String
+  statutoryClassification String           @default("ALLOWANCE")
+  amount                  Decimal?         @db.Decimal(14, 2)
+  percentage              Decimal?         @db.Decimal(7, 4)
+  isActive                Boolean          @default(true)
+  sortOrder               Int              @default(0)
+  createdAt               DateTime         @default(now())
+  school                  School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  assignment              SalaryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
 
   @@unique([assignmentId, code])
   @@index([schoolId, code])
@@ -1170,10 +1172,11 @@ model PayrollRun {
   lockedAt         DateTime?
   paidById         String?
   paidAt           DateTime?
-  paymentMode      String?
-  paymentReference String?
+  paymentMode         String?
+  paymentReference    String?
   ledgerTransactionId String?
-  createdAt        DateTime      @default(now())
+  statutorySnapshot   Json          @default("{}")
+  createdAt           DateTime      @default(now())
   school           School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   items            PayrollItem[]
 
@@ -1247,17 +1250,40 @@ model PayrollAbsence {
 }
 
 model PayrollStatutorySetting {
-  id          String   @id @default(cuid())
-  schoolId    String
-  code        String
-  enabled     Boolean  @default(false)
-  config      Json     @default("{}")
-  updatedById String
-  updatedAt   DateTime @updatedAt
-  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  schoolId      String
+  code          String
+  enabled       Boolean   @default(false)
+  config        Json      @default("{}")
+  version       Int       @default(1)
+  effectiveFrom DateTime  @default(now()) @db.Date
+  updatedById   String
+  approvedById  String?
+  approvedAt    DateTime?
+  updatedAt     DateTime  @updatedAt
+  school        School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@unique([schoolId, code])
   @@map("payroll_statutory_settings")
+}
+
+model PayrollStatutorySettingHistory {
+  id            String    @id @default(cuid())
+  schoolId      String
+  code          String
+  enabled       Boolean
+  config        Json      @default("{}")
+  effectiveFrom DateTime  @db.Date
+  version       Int
+  editedById    String
+  approvedById  String?
+  approvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  school        School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, code, version])
+  @@index([schoolId, code, effectiveFrom])
+  @@map("payroll_statutory_setting_history")
 }
 
 model Salary {
