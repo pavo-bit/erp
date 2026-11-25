@@ -24,9 +24,11 @@ import {
   assertEligibleEmployeeInTx,
 } from "../lib/employee-eligibility";
 import catalogueBulkRoutes from "./payroll-catalogue-bulk";
+import exportRoutes from "./payroll-exports";
 
 const router = Router();
 router.use("/", catalogueBulkRoutes);
+router.use("/", exportRoutes);
 const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 const erpAdmin = requireRole("ERP_ADMIN");
@@ -98,8 +100,9 @@ async function audit(
 }
 
 function csvCell(value: unknown): string {
-  const text = String(value ?? "");
-  return '"' + text.replace(/"/g, '""') + '"';
+  const raw = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
+  return '"' + safe.replace(/"/g, '""') + '"';
 }
 
 router.get("/employees", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {

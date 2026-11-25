@@ -2223,6 +2223,30 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "EmployeeBankAccount": {
+    "model": "EmployeeBankAccount",
+    "table": "employee_bank_accounts",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "Event": {
     "model": "Event",
     "table": "events",
@@ -6866,6 +6890,13 @@ export const TENANT_CLASSIFICATION = {
         "referencedFields": []
       },
       {
+        "relation": "employeeBankAccounts",
+        "relatedModel": "EmployeeBankAccount",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
         "relation": "scholarships",
         "relatedModel": "Scholarship",
         "cardinality": "many",
@@ -10096,6 +10127,7 @@ export const TENANT_MODEL_NAMES = [
   "DocumentRepository",
   "DocumentVersion",
   "DomainEvent",
+  "EmployeeBankAccount",
   "Event",
   "Exam",
   "ExamSubject",
@@ -10299,6 +10331,7 @@ export const TENANT_RLS_MODELS = [
   "DocumentRepository",
   "DocumentVersion",
   "DomainEvent",
+  "EmployeeBankAccount",
   "Event",
   "Exam",
   "ExamSubject",
@@ -10502,6 +10535,7 @@ export const TENANT_RLS_TABLES = [
   "document_repository",
   "DocumentVersion",
   "DomainEvent",
+  "employee_bank_accounts",
   "events",
   "exams",
   "exam_subjects",

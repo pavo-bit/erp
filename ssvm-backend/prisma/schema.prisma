@@ -127,6 +127,7 @@ model School {
   payrollStatutorySettingHistory PayrollStatutorySettingHistory[]
   salaryComponentCatalogue  SalaryComponentCatalogue[]
   salaryBulkImports         SalaryBulkImport[]
+  employeeBankAccounts      EmployeeBankAccount[]
   scholarships                                                          Scholarship[]
   archive                                                               SchoolArchive?
   schoolFeatures                                                        SchoolFeature[]
@@ -1330,6 +1331,26 @@ model SalaryBulkImport {
 
   @@index([schoolId, createdAt])
   @@map("salary_bulk_imports")
+}
+
+model EmployeeBankAccount {
+  id              String   @id @default(cuid())
+  schoolId        String
+  userId          String
+  beneficiaryName String
+  bankName        String?
+  accountNumber   String
+  ifscCode        String
+  accountType     String   @default("SAVINGS")
+  isVerified      Boolean  @default(false)
+  updatedById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId])
+  @@index([schoolId])
+  @@map("employee_bank_accounts")
 }
 
 model Salary {

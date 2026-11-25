@@ -1,11 +1,11 @@
 {
   "schema": "ssvm-backend/prisma/schema.prisma",
   "generatedBy": "ssvm-backend/scripts/generate-tenant-classification.cjs",
-  "modelCount": 232,
-  "directCount": 151,
+  "modelCount": 233,
+  "directCount": 152,
   "indirectCount": 50,
   "globalCount": 31,
-  "tenantModelsWithMigrations": 201,
+  "tenantModelsWithMigrations": 202,
   "tenantModelsMissingMigrations": 0,
   "verification": "UNVERIFIED",
   "score": 0,
@@ -2228,6 +2228,30 @@
           "cardinality": "one",
           "foreignKeyFields": [],
           "referencedFields": []
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "EmployeeBankAccount",
+      "table": "employee_bank_accounts",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
         }
       ],
       "verification": "UNVERIFIED",
@@ -6871,6 +6895,13 @@
         {
           "relation": "salaryBulkImports",
           "relatedModel": "SalaryBulkImport",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "employeeBankAccounts",
+          "relatedModel": "EmployeeBankAccount",
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []
