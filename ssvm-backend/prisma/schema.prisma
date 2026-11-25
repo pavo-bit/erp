@@ -1347,7 +1347,6 @@ model EmployeeBankAccount {
   userId                 String
   beneficiaryName        String
   bankName               String?
-  accountNumber          String?
   accountNumberEncrypted String?
   accountLast4           String?
   encryptionKeyVersion   String?

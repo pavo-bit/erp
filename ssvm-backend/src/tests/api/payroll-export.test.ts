@@ -104,13 +104,42 @@ describe("Payroll PDF Payslips & Bank-Transfer Export (Block B6)", () => {
         accountType: "SAVINGS",
       });
     expect(saveBank.status).toBe(200);
-    expect(saveBank.body.data.accountNumberMasked).toBe("********9012");
+    expect(saveBank.body.data.accountNumberMasked).toBe("******9012");
+    expect(saveBank.body.data.status).toBe("PENDING_APPROVAL");
 
-    // Normal view masks account number
+    // Normal view masks account number and never exposes ciphertext
     const listBank = await request(app).get("/api/v1/hr/payroll/bank-details").set("Authorization", `Bearer ${hrToken}`);
     expect(listBank.status).toBe(200);
-    expect(listBank.body.data[0].accountNumberMasked).toBe("********9012");
+    expect(listBank.body.data[0].accountNumberMasked).toBe("******9012");
     expect(listBank.body.data[0].accountNumber).toBeUndefined();
+    expect(listBank.body.data[0].accountNumberEncrypted).toBeUndefined();
+
+    // Unapproved bank details cannot be exported
+    const unapprovedExport = await request(app)
+      .get(`/api/v1/hr/payroll/runs/${runId}/bank-export`)
+      .set("Authorization", `Bearer ${accountantToken}`);
+    expect(unapprovedExport.status).toBe(422);
+
+    // Maker cannot approve own bank submission; admin approves
+    const selfBankApprove = await request(app)
+      .post(`/api/v1/hr/payroll/bank-details/${empAId}/approve`)
+      .set("Authorization", `Bearer ${hrToken}`)
+      .send({});
+    expect(selfBankApprove.status).toBe(403);
+
+    const adminBankApprove = await request(app)
+      .post(`/api/v1/hr/payroll/bank-details/${empAId}/approve`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({});
+    expect(adminBankApprove.status).toBe(200);
+    expect(adminBankApprove.body.data.status).toBe("APPROVED");
+
+    const dbBankRow = await runWithTenantDatabaseTransaction(schoolId, (tx) =>
+      tx.employeeBankAccount.findUnique({ where: { schoolId_userId: { schoolId, userId: empAId } } }),
+    );
+    expect(dbBankRow?.accountNumberEncrypted).toBeTruthy();
+    expect(dbBankRow?.accountNumberEncrypted).not.toContain("123456789012");
+    expect(dbBankRow?.accountLast4).toBe("9012");
 
     // HR (non-finance) cannot export bank transfer file
     const hrExport = await request(app).get(`/api/v1/hr/payroll/runs/${runId}/bank-export`).set("Authorization", `Bearer ${hrToken}`);
