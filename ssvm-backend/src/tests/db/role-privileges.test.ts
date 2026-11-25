@@ -53,12 +53,13 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
     });
 
     // Seed a Parent Portal account for the SECURITY DEFINER phone lookup test.
+    const uniqueParentPhone = `9${String(Math.floor(100000000 + Math.random() * 899999999))}`;
     parentUserA = await runWithTenantDatabaseTransaction(schoolA.id, async (tx) => {
       return await tx.user.create({
         data: UserFactory.build({
           schoolId: schoolA.id,
           role: "PARENT",
-          phone: "9876543210",
+          phone: uniqueParentPhone,
         }),
       });
     });
@@ -163,7 +164,7 @@ describe("A3: Role Privileges & Negative Security Enforcement", () => {
         Array<{ auth_find_parent_users_by_phones: Array<{ id: string; email: string; role: string }> }>
       >(
         `SELECT auth_find_parent_users_by_phones($1::text[]) AS auth_find_parent_users_by_phones`,
-        ["9876543210"]
+        [parentUserA.phone]
       );
       const matches = rows[0]?.auth_find_parent_users_by_phones ?? [];
       expect(matches).toHaveLength(1);

@@ -122,9 +122,9 @@ describe("Domain-Specific Role Guards", () => {
     expect(res.status).toBe(403);
   });
 
-  it("WEBSITE_ADMIN fails when accessing GET /api/v1/hr/salaries (403)", async () => {
+  it("WEBSITE_ADMIN fails when accessing GET /api/v1/hr/payroll/assignments (403)", async () => {
     const res = await request(app)
-      .get("/api/v1/hr/salaries")
+      .get("/api/v1/hr/payroll/assignments")
       .set("Authorization", `Bearer ${websiteAdminToken}`);
     expect(res.status).toBe(403);
   });

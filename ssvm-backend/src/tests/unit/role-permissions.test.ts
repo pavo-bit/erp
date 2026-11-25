@@ -67,7 +67,7 @@ describe("Staff role permission contract", () => {
     expect(permissionForRequest("/api/v1/reception/visitors", "POST")).toBe("reception.create");
     expect(permissionForRequest("/api/v1/admin/discipline", "GET")).toBe("discipline.read");
     expect(permissionForRequest("/api/v1/finance/reconcile/approve", "POST")).toBe("finance.approve");
-    expect(permissionForRequest("/api/v1/hr/leaves", "GET")).toBeNull();
+    expect(permissionForRequest("/api/v1/hr/leaves", "GET")).toBe("hr_payroll.read");
   });
 
   it("denies permissions not explicitly present", () => {

@@ -25,6 +25,11 @@ describe("Payroll Ledger Double-Entry Integrity (Block B4)", () => {
     adminToken = admin.token;
     teacherId = teacher.user.id;
 
+    await request(app)
+      .post("/api/v1/hr/payroll/governance/designate-approver")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ userId: hr.user.id });
+
     // Seed calendar
     const days = Array.from({ length: 30 }, (_, i) => ({
       date: `2026-11-${String(i + 1).padStart(2, "0")}`,

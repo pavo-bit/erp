@@ -46,12 +46,12 @@ describe('RBAC Middleware & Route Matrix', () => {
     },
     {
       method: 'GET',
-      path: '/api/v1/hr/salaries',
+      path: '/api/v1/hr/payroll/assignments',
       expected: {
         'SUPER_ADMIN': 403,
         'ERP_ADMIN': 200,
         'TEACHER': 403,
-        'ACCOUNTANT': 403,
+        'ACCOUNTANT': 200,
         'HR': 200,
         'PARENT': 403,
         'STUDENT': 403,
@@ -59,12 +59,12 @@ describe('RBAC Middleware & Route Matrix', () => {
     },
     {
       method: 'POST',
-      path: '/api/v1/hr/salaries',
+      path: '/api/v1/hr/payroll/assignments',
       expected: {
         'SUPER_ADMIN': 403,
         'ERP_ADMIN': 201,
         'TEACHER': 403,
-        'ACCOUNTANT': 403,
+        'ACCOUNTANT': 201,
         'HR': 201,
         'PARENT': 403,
         'STUDENT': 403,

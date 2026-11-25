@@ -33,6 +33,11 @@ describe("Payroll Payslip Ownership & Cross-School Isolation (Block B4)", () => 
     empBToken = empB.token;
     schoolBAdminToken = adminB.token;
 
+    await request(app)
+      .post("/api/v1/hr/payroll/governance/designate-approver")
+      .set("Authorization", `Bearer ${adminA.token}`)
+      .send({ userId: hrA.user.id });
+
     const days = Array.from({ length: 30 }, (_, i) => ({
       date: `2026-11-${String(i + 1).padStart(2, "0")}`,
       dayType: "WORKING",
