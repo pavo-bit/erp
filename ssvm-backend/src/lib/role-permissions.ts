@@ -127,7 +127,10 @@ export function normalizeStaffPermissions(value: unknown): string[] | null {
 function getModuleForPath(path: string): string | null {
   const value = path.split("?")[0].split("#")[0].toLowerCase();
   const rules: Array<[RegExp, string]> = [
-    [/\/(admin\/)?admissions(\/|$)|\/crm(\/|$)/, "admissions"],
+    [/\/(admin\/)?admissions(\/|$)|\/crm(\/|$)|\/students\/[^/]+\/admission(\/|$)/, "admissions"],
+    [/\/students\/[^/]+\/fees(\/|$)/, "finance"],
+    [/\/students\/[^/]+\/attendance(\/|$)/, "attendance"],
+    [/\/students\/[^/]+\/documents(\/|$)/, "documents"],
     [/\/(students|guardians)(\/|$)/, "students"],
     [/\/(teachers|academic|timetable)(\/|$)/, "academics"],
     [/\/(exams|results|assignments)(\/|$)/, "examinations"],
@@ -154,7 +157,7 @@ export function permissionForRequest(path: string, method: string): string | nul
   const module = getModuleForPath(path);
   if (!module) return null;
 
-  const normalizedPath = path.toLowerCase();
+  const normalizedPath = path.split("?")[0].split("#")[0].toLowerCase();
   let action: string;
   if (/\/(export|exports|download)(\/|$)/.test(normalizedPath)) action = "export";
   else if (/\/(approve|publish|finalize|reconcile|reverse|waive|release)(\/|$)/.test(normalizedPath)) action = "approve";

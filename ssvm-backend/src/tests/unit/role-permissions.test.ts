@@ -85,4 +85,22 @@ describe("Staff role permission contract", () => {
     expect(canUseAssignedRole(permissions, ["ERP_ADMIN"], "CUSTOM_STAFF", "/api/v1/admissions", "GET")).toBe(true);
     expect(canUseAssignedRole(permissions, ["SUPER_ADMIN"], "CUSTOM_STAFF", "/api/v1/admissions", "GET")).toBe(false);
   });
+
+  it("ignores query strings and fragments when determining request actions", () => {
+    expect(permissionForRequest("/api/v1/admissions/123?redirect=/export", "DELETE")).toBe("admissions.delete");
+    expect(permissionForRequest("/api/v1/admissions/123?next=/approve", "POST")).toBe("admissions.create");
+    expect(permissionForRequest("/api/v1/admissions/123#/export", "DELETE")).toBe("admissions.delete");
+    expect(hasStaffRequestPermission(["admissions.read", "admissions.export"], "/api/v1/admissions/123?x=/export", "DELETE")).toBe(false);
+  });
+
+  it("maps sensitive student sub-resources to their owning modules instead of students.read", () => {
+    expect(permissionForRequest("/api/v1/students/stu-1/fees", "GET")).toBe("finance.read");
+    expect(permissionForRequest("/api/v1/students/stu-1/attendance", "GET")).toBe("attendance.read");
+    expect(permissionForRequest("/api/v1/students/stu-1/documents", "GET")).toBe("documents.read");
+    expect(permissionForRequest("/api/v1/students/stu-1/admission", "GET")).toBe("admissions.read");
+    expect(permissionForRequest("/api/v1/students/stu-1/personal", "GET")).toBe("students.read");
+    expect(hasStaffRequestPermission(["students.read"], "/api/v1/students/stu-1/fees", "GET")).toBe(false);
+    expect(hasStaffRequestPermission(["students.read"], "/api/v1/students/stu-1/attendance", "GET")).toBe(false);
+    expect(hasStaffRequestPermission(["students.read"], "/api/v1/students/stu-1/personal", "GET")).toBe(true);
+  });
 });

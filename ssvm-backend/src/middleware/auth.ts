@@ -302,7 +302,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     const userId = (payload as any).userId || (payload as any).id || (payload as any).sub;
     const authDb = getAuthPrisma();
-    
+
     let user: AuthRequest["user"] | null = null;
 
     if (payload.role === "STUDENT") {
@@ -356,15 +356,15 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       }
       const activeSession = user.schoolId
         ? await runWithTenantDatabaseTransaction(user.schoolId, async (tx) =>
-            tx.userSession.findUnique({
-              where: { sessionId },
-              select: { userId: true, isActive: true, expiresAt: true },
-            }),
-          )
-        : await authDb.userSession.findUnique({
+          tx.userSession.findUnique({
             where: { sessionId },
             select: { userId: true, isActive: true, expiresAt: true },
-          });
+          }),
+        )
+        : await authDb.userSession.findUnique({
+          where: { sessionId },
+          select: { userId: true, isActive: true, expiresAt: true },
+        });
       if (!activeSession || activeSession.userId !== userId || !activeSession.isActive || activeSession.expiresAt <= new Date()) {
         res.status(401).json({ success: false, error: "Staff session has been revoked. Please sign in again.", code: "SESSION_REVOKED" });
         return;
@@ -386,7 +386,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       res.status(401).json({ success: false, error: "Token missing schoolId. Invalid token." });
       return;
     }
-    
+
     if (userWithPasswordPolicy?.mustChangePassword && req.path !== '/change-password' && req.path !== '/me' && !req.path.includes('/logout')) {
       res.status(403).json({
         success: false,
@@ -468,6 +468,15 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     // Every request made by an assigned staff role is checked against the
     // current role definition. Unknown endpoints fail closed.
+    if (req.user?.role === "CUSTOM_STAFF" && !req.user.permissionGroupId) {
+      wrongPortalDenialsTotal.inc();
+      res.status(403).json({
+        success: false,
+        error: "Forbidden — custom staff account requires an active permission group",
+        code: "ROLE_PERMISSION_DENIED",
+      });
+      return;
+    }
     if (req.user?.permissionGroupId) {
       const group = req.user.permissionGroup;
       const path = req.originalUrl || req.path;
@@ -481,7 +490,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       const isAllowedLifecycle = authLifecyclePath || twoFactorLifecyclePath || schoolModuleEntitlementPath;
       const requiresPermission = permissionForRequest(path, req.method) !== null;
       if (!group || !group.isActive || group.schoolId !== req.user.schoolId ||
-          (!isAllowedLifecycle && (!requiresPermission || !hasStaffRequestPermission(group.permissions, path, req.method)))) {
+        (!isAllowedLifecycle && (!requiresPermission || !hasStaffRequestPermission(group.permissions, path, req.method)))) {
         wrongPortalDenialsTotal.inc();
         res.status(403).json({ success: false, error: "Forbidden — assigned role does not permit this action", code: "ROLE_PERMISSION_DENIED" });
         return;

@@ -9,6 +9,19 @@ import logger from "../lib/logger";
 
 const router = Router();
 
+const requireStudentProfileReadRole = () =>
+  requireRole(
+    "SUPER_ADMIN",
+    "ERP_ADMIN",
+    "ADMIN",
+    "TEACHER",
+    "PARENT",
+    "STUDENT",
+    "RECEPTIONIST",
+    "LIBRARIAN",
+    "ACCOUNTANT"
+  );
+
 // ═════════════════════════════════════════════════════════════════════════════
 // HELPER: VERIFY AUTHORIZED STUDENT ACCESS & SCOPE
 // ═════════════════════════════════════════════════════════════════════════════
@@ -633,7 +646,7 @@ router.post("/", authenticate, requireAcademicAdmin(), async (req: AuthRequest, 
 // 4. GET /api/v1/students/:id — CANONICAL COMPLETE STUDENT PROFILE
 // ═════════════════════════════════════════════════════════════════════════════
 
-router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -767,7 +780,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 // 5.1 GET /api/v1/students/:id/personal — Personal Information
-router.get("/:id/personal", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/personal", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -807,7 +820,7 @@ router.get("/:id/personal", authenticate, async (req: AuthRequest, res: Response
 });
 
 // 5.2 GET /api/v1/students/:id/guardians — Parent & Guardian Information (Normalized)
-router.get("/:id/guardians", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/guardians", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -862,7 +875,7 @@ router.get("/:id/guardians", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // 5.3 GET /api/v1/students/:id/academics — Academic Placement, Shift, Marks & LMS
-router.get("/:id/academics", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/academics", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -919,7 +932,7 @@ router.get("/:id/academics", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // 5.4 GET /api/v1/students/:id/admission — Admission Details, Transfer & History
-router.get("/:id/admission", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/admission", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -973,7 +986,7 @@ router.get("/:id/admission", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // 5.5 GET /api/v1/students/:id/facilities — Facility Requirements & Allocations
-router.get("/:id/facilities", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/facilities", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -1013,7 +1026,7 @@ router.get("/:id/facilities", authenticate, async (req: AuthRequest, res: Respon
 });
 
 // 5.5 GET /api/v1/students/:id/fees — Fees & Financial Ledger
-router.get("/:id/fees", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/fees", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -1060,7 +1073,7 @@ router.get("/:id/fees", authenticate, async (req: AuthRequest, res: Response) =>
 });
 
 // 5.6 GET /api/v1/students/:id/attendance — Attendance Metrics & Records
-router.get("/:id/attendance", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/attendance", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -1096,7 +1109,7 @@ router.get("/:id/attendance", authenticate, async (req: AuthRequest, res: Respon
 });
 
 // 5.7 GET /api/v1/students/:id/documents — Documents & Issued Certificates
-router.get("/:id/documents", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/documents", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
@@ -1125,7 +1138,7 @@ router.get("/:id/documents", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // 5.8 GET /api/v1/students/:id/history — Lifecycle Timelines & Audit Logs
-router.get("/:id/history", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/history", authenticate, requireStudentProfileReadRole(), async (req: AuthRequest, res: Response) => {
   try {
     const student = await verifyStudentAccess(req, res, req.params.id as string);
     if (!student) return;
