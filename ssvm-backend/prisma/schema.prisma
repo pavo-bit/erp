@@ -1234,6 +1234,7 @@ model PayrollAbsence {
 
   @@unique([schoolId, userId, date])
   @@index([schoolId, date])
+  @@index([schoolId, source])
   @@map("payroll_absences")
 }
 
