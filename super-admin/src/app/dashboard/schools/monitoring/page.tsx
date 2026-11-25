@@ -10,8 +10,9 @@ import GrafanaDashboardSection from "@/components/GrafanaDashboardSection";
 interface ModuleRow { code: string; name: string; enabled: boolean; isCore: boolean; operationalState: string; }
 interface DemoSchool {
   id: string; name: string; code: string; status: string; isActive: boolean; tenantState: string; updatedAt: string;
+  erpAdminEmail: string | null;
   lastAttendanceAt: string | null;
-  stats: { students: number; teachers: number; invoices: number; pendingInvoices: number; attendanceRecords: number; };
+  stats: { students: number; teachers: number; parents: number; invoices: number; pendingInvoices: number; attendanceRecords: number; };
   modules: ModuleRow[];
 }
 interface DemoGroup { id: string; name: string; schools: DemoSchool[]; }
