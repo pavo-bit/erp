@@ -6,7 +6,7 @@ import { requirePayrollPermission } from "../lib/payroll-permissions";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import { assertEligibleEmployeeInTx, EmployeeEligibilityError } from "../lib/employee-eligibility";
-import { PayslipPdfService } from "../services/payslip-pdf.service";
+import { PayslipPdfError, PayslipPdfService } from "../services/payslip-pdf.service";
 import { sumDecimals, toDecimal } from "../lib/money";
 import {
   BankCryptoError,
@@ -309,6 +309,8 @@ router.get("/payslips/:id/pdf", authenticate, async (req: AuthRequest, res: Resp
       .toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 
     const pdfBuffer = await PayslipPdfService.generatePdfBuffer({
+      schoolId,
+      payslipId,
       schoolName: String(slip.schoolName ?? "SSVM School"),
       schoolAddress: String(slip.schoolAddress ?? ""),
       monthLabel,
@@ -332,8 +334,12 @@ router.get("/payslips/:id/pdf", authenticate, async (req: AuthRequest, res: Resp
     res.setHeader("Content-Disposition", `attachment; filename="Payslip-${slip.year}-${String(slip.month).padStart(2, "0")}.pdf"`);
     res.send(pdfBuffer);
   } catch (error) {
+    if (error instanceof PayslipPdfError) {
+      res.status(500).json({ success: false, code: error.code, error: error.message });
+      return;
+    }
     logger.error({ err: error, payslipId }, "Generate employee PDF payslip failed");
-    res.status(500).json({ success: false, error: "Unable to generate PDF payslip" });
+    res.status(500).json({ success: false, code: "PAYSLIP_PDF_GENERATION_FAILED", error: "Unable to generate PDF payslip" });
   }
 });
 

@@ -1,8 +1,12 @@
+import PDFDocument from "pdfkit";
 import handlebars from "handlebars";
-import puppeteer from "puppeteer";
 import logger from "../lib/logger";
+import { payslipPdfFailuresTotal } from "../middleware/metrics";
+import { DiagnosticEventService } from "./diagnostic-event.service";
 
 export interface PayslipPdfInput {
+  schoolId?: string;
+  payslipId?: string;
   schoolName: string;
   schoolAddress: string;
   monthLabel: string;
@@ -22,126 +26,37 @@ export interface PayslipPdfInput {
   employerContributions: Array<{ name: string; amount: string }>;
 }
 
+export class PayslipPdfError extends Error {
+  public readonly code = "PAYSLIP_PDF_GENERATION_FAILED";
+  constructor(message = "Unable to generate PDF payslip.") {
+    super(message);
+    this.name = "PayslipPdfError";
+  }
+}
+
 const PAYSLIP_TEMPLATE = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Payslip - {{monthLabel}}</title>
-<style>
-  @page { size: A4 portrait; margin: 14mm; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 20px; font-size: 13px; }
-  .card { max-width: 780px; margin: auto; border: 1px solid #cbd5e1; border-radius: 8px; padding: 24px; }
-  .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
-  .header h1 { margin: 0 0 4px; font-size: 20px; text-transform: uppercase; }
-  .header p { margin: 0; color: #475569; font-size: 12px; }
-  .meta { display: flex; justify-content: space-between; margin-bottom: 16px; background: #f8fafc; padding: 12px; border-radius: 6px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
-  th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; color: #475569; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .net { background: #0f172a; color: #ffffff; font-weight: 700; font-size: 15px; }
-  .footer { margin-top: 18px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
-</style>
 </head>
 <body>
-  <div class="card">
-    <div class="header">
-      <h1>{{schoolName}}</h1>
-      <p>{{schoolAddress}}</p>
-    </div>
-    <div class="meta">
-      <div>
-        <strong>Employee:</strong> {{employeeName}}<br>
-        <strong>Employee ID:</strong> {{employeeId}}<br>
-        <strong>Role:</strong> {{employeeRole}}
-      </div>
-      <div style="text-align:right">
-        <strong>Pay Period:</strong> {{monthLabel}}<br>
-        <strong>Status:</strong> {{runStatus}}<br>
-        <strong>Ref:</strong> {{paymentReference}}
-      </div>
-    </div>
-    <table>
-      <thead><tr><th>Earnings</th><th class="num">Amount (INR)</th></tr></thead>
-      <tbody>
-        <tr><td>Basic Pay</td><td class="num">{{basicPay}}</td></tr>
-        {{#each earnings}}
-        <tr><td>{{this.name}}</td><td class="num">{{this.amount}}</td></tr>
-        {{/each}}
-        <tr><th>Total Gross Earnings</th><th class="num">{{grossEarnings}}</th></tr>
-      </tbody>
-    </table>
-    <table>
-      <thead><tr><th>Deductions &amp; Statutory Withholdings</th><th class="num">Amount (INR)</th></tr></thead>
-      <tbody>
-        {{#each deductions}}
-        <tr><td>{{this.name}}</td><td class="num">{{this.amount}}</td></tr>
-        {{/each}}
-        {{#each statutory}}
-        <tr><td>{{this.name}}</td><td class="num">{{this.amount}}</td></tr>
-        {{/each}}
-        <tr><td>Total Statutory Deductions</td><td class="num">{{statutoryDeductions}}</td></tr>
-        <tr><td>Total Other Deductions</td><td class="num">{{otherDeductions}}</td></tr>
-      </tbody>
-    </table>
-    {{#if employerContributions.length}}
-    <table>
-      <thead><tr><th>Employer Contributions (Informational)</th><th class="num">Amount (INR)</th></tr></thead>
-      <tbody>
-        {{#each employerContributions}}
-        <tr><td>{{this.name}}</td><td class="num">{{this.amount}}</td></tr>
-        {{/each}}
-      </tbody>
-    </table>
-    {{/if}}
-    <table>
-      <tbody>
-        <tr class="net"><td>Net Payable</td><td class="num">INR {{netPay}}</td></tr>
-      </tbody>
-    </table>
-    <div class="footer">
-      <span>System-generated payslip from SSVM ERP Payroll</span>
-      <span>Confidential — For employee use only</span>
-    </div>
-  </div>
+  <h1>{{schoolName}}</h1>
+  <p>{{schoolAddress}}</p>
+  <p>Employee: {{employeeName}} ({{employeeId}}) | Role: {{employeeRole}}</p>
+  <p>Pay Period: {{monthLabel}} | Status: {{runStatus}} | Ref: {{paymentReference}}</p>
+  <p>Net Payable: INR {{netPay}}</p>
 </body>
 </html>`;
 
-/**
- * Generates a minimal valid PDF-1.4 binary buffer when headless Chromium is unavailable in CI/sandbox.
- */
-function buildMinimalPdfBuffer(lines: string[]): Buffer {
-  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-  const contentOps = [
-    "BT",
-    "/F1 11 Tf",
-    "50 760 Td",
-    "16 TL",
-    ...lines.map((line, i) => (i === 0 ? `(${esc(line)}) Tj` : `T* (${esc(line)}) Tj`)),
-    "ET",
-  ].join("\n");
+const MAX_CONCURRENT_PDF_RENDERS = 8;
+const PDF_RENDER_TIMEOUT_MS = 10_000;
+let activeRenders = 0;
 
-  const objects: string[] = [
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
-    `4 0 obj << /Length ${Buffer.byteLength(contentOps, "utf8")} >> stream\n${contentOps}\nendstream\nendobj\n`,
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
-  ];
-
-  let pdf = "%PDF-1.4\n";
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(Buffer.byteLength(pdf, "utf8"));
-    pdf += obj;
-  }
-  const xrefPos = Buffer.byteLength(pdf, "utf8");
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i += 1) {
-    pdf += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
-  }
-  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
-  return Buffer.from(pdf, "utf8");
+function formatInr(value: string | number): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return `INR ${String(value ?? "0.00")}`;
+  return `INR ${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export class PayslipPdfService {
@@ -151,37 +66,169 @@ export class PayslipPdfService {
   }
 
   static async generatePdfBuffer(data: PayslipPdfInput): Promise<Buffer> {
-    const html = this.renderHtml(data);
-    try {
-      const browser = await puppeteer.launch({
-        headless: true,
-        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-      });
-      try {
-        const page = await browser.newPage();
-        await page.setContent(html, { waitUntil: "load" });
-        const pdfBytes = await page.pdf({
-          format: "A4",
-          printBackground: true,
-          margin: { top: "10mm", right: "10mm", bottom: "10mm", left: "10mm" },
-        });
-        return Buffer.from(pdfBytes);
-      } finally {
-        await browser.close();
-      }
-    } catch (error) {
-      logger.warn({ err: error }, "Puppeteer unavailable for payslip PDF; using deterministic PDF-1.4 generator");
-      const summaryLines = [
-        `${data.schoolName} — Payslip (${data.monthLabel})`,
-        `Employee: ${data.employeeName} (${data.employeeId}) | Role: ${data.employeeRole}`,
-        `Status: ${data.runStatus} | Ref: ${data.paymentReference}`,
-        `Basic Pay: INR ${data.basicPay}`,
-        `Gross Earnings: INR ${data.grossEarnings}`,
-        `Statutory Deductions: INR ${data.statutoryDeductions}`,
-        `Other Deductions: INR ${data.otherDeductions}`,
-        `Net Payable: INR ${data.netPay}`,
-      ];
-      return buildMinimalPdfBuffer(summaryLines);
+    if (activeRenders >= MAX_CONCURRENT_PDF_RENDERS) {
+      payslipPdfFailuresTotal.inc();
+      throw new PayslipPdfError("Payslip PDF renderer is temporarily busy. Please retry.");
     }
+
+    activeRenders += 1;
+    try {
+      return await this.renderWithPdfKit(data);
+    } catch (error) {
+      payslipPdfFailuresTotal.inc();
+      logger.error({ err: error, payslipId: data.payslipId }, "Payslip PDF generation failed");
+      void DiagnosticEventService.ingest({
+        schemaVersion: "1.0",
+        eventType: "PAYSLIP_PDF_FAILURE",
+        schoolId: data.schoolId ?? null,
+        module: "PAYROLL",
+        service: "PayslipPdfService",
+        environment: process.env.NODE_ENV || "development",
+        severity: "HIGH",
+        errorCode: "PAYSLIP_PDF_GENERATION_FAILED",
+        sanitizedDescription: `PDF generation failed for payslip ${data.payslipId ?? "unknown"}`,
+        relatedOperationRef: data.payslipId ?? null,
+        sourceSystem: "ssvm-backend",
+        evidence: {
+          monthLabel: data.monthLabel,
+          runStatus: data.runStatus,
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+        },
+      }).catch(() => undefined);
+
+      if (error instanceof PayslipPdfError) throw error;
+      throw new PayslipPdfError("Unable to generate PDF payslip.");
+    } finally {
+      activeRenders -= 1;
+    }
+  }
+
+  private static renderWithPdfKit(data: PayslipPdfInput): Promise<Buffer> {
+    return new Promise<Buffer>((resolve, reject) => {
+      if (!data.schoolName || !data.employeeName || !data.monthLabel) {
+        reject(new PayslipPdfError("Missing required payslip metadata."));
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        reject(new PayslipPdfError("Payslip PDF rendering timed out."));
+      }, PDF_RENDER_TIMEOUT_MS);
+
+      try {
+        const doc = new PDFDocument({
+          size: "A4",
+          margin: 42,
+          info: {
+            Title: `Payslip - ${data.monthLabel} - ${data.employeeName}`,
+            Author: data.schoolName,
+            Creator: "SSVM ERP Payroll",
+          },
+        });
+
+        const chunks: Buffer[] = [];
+        doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+        doc.on("end", () => {
+          clearTimeout(timer);
+          resolve(Buffer.concat(chunks));
+        });
+        doc.on("error", (err: Error) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+
+        const pageWidth = doc.page.width - 84;
+        const left = 42;
+
+        // School Header
+        doc.font("Helvetica-Bold").fontSize(16).fillColor("#0f172a").text(data.schoolName.toUpperCase(), left, 42);
+        if (data.schoolAddress) {
+          doc.font("Helvetica").fontSize(9.5).fillColor("#475569").text(data.schoolAddress, left, doc.y + 2);
+        }
+        doc.moveDown(0.5);
+        doc.moveTo(left, doc.y).lineTo(left + pageWidth, doc.y).lineWidth(1.5).strokeColor("#0f172a").stroke();
+        doc.moveDown(0.8);
+
+        // Payslip Title & Meta Box
+        doc.font("Helvetica-Bold").fontSize(12).fillColor("#0f172a").text(`SALARY PAYSLIP — ${data.monthLabel}`, left);
+        doc.moveDown(0.4);
+
+        const metaTop = doc.y;
+        doc.rect(left, metaTop, pageWidth, 62).fillAndStroke("#f8fafc", "#cbd5e1");
+        doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(9.5);
+        doc.text("Employee:", left + 10, metaTop + 10);
+        doc.font("Helvetica").text(data.employeeName, left + 75, metaTop + 10, { width: 200 });
+        doc.font("Helvetica-Bold").text("Employee ID:", left + 10, metaTop + 26);
+        doc.font("Helvetica").text(data.employeeId || "-", left + 75, metaTop + 26);
+        doc.font("Helvetica-Bold").text("Role:", left + 10, metaTop + 42);
+        doc.font("Helvetica").text(data.employeeRole, left + 75, metaTop + 42);
+
+        const rightCol = left + pageWidth - 210;
+        doc.font("Helvetica-Bold").text("Pay Period:", rightCol, metaTop + 10);
+        doc.font("Helvetica").text(data.monthLabel, rightCol + 70, metaTop + 10);
+        doc.font("Helvetica-Bold").text("Run Status:", rightCol, metaTop + 26);
+        doc.font("Helvetica").text(data.runStatus, rightCol + 70, metaTop + 26);
+        doc.font("Helvetica-Bold").text("Reference:", rightCol, metaTop + 42);
+        doc.font("Helvetica").text(data.paymentReference || "-", rightCol + 70, metaTop + 42, { width: 135 });
+
+        doc.y = metaTop + 76;
+
+        const drawSection = (title: string, rows: Array<{ label: string; value: string; bold?: boolean }>) => {
+          const headerY = doc.y;
+          doc.rect(left, headerY, pageWidth, 20).fillAndStroke("#f1f5f9", "#cbd5e1");
+          doc.fillColor("#334155").font("Helvetica-Bold").fontSize(9);
+          doc.text(title.toUpperCase(), left + 8, headerY + 6);
+          doc.text("AMOUNT", left + pageWidth - 130, headerY + 6, { width: 120, align: "right" });
+          doc.y = headerY + 20;
+
+          for (const row of rows) {
+            const rowY = doc.y;
+            doc.rect(left, rowY, pageWidth, 19).strokeColor("#e2e8f0").lineWidth(0.5).stroke();
+            doc.fillColor("#0f172a").font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
+            doc.text(row.label, left + 8, rowY + 5, { width: pageWidth - 150 });
+            doc.text(row.value, left + pageWidth - 130, rowY + 5, { width: 120, align: "right" });
+            doc.y = rowY + 19;
+          }
+          doc.moveDown(0.7);
+        };
+
+        drawSection("Earnings", [
+          { label: "Basic Pay", value: formatInr(data.basicPay) },
+          ...data.earnings.map((e) => ({ label: e.name, value: formatInr(e.amount) })),
+          { label: "Total Gross Earnings", value: formatInr(data.grossEarnings), bold: true },
+        ]);
+
+        drawSection("Deductions & Statutory Withholdings", [
+          ...data.deductions.map((d) => ({ label: d.name, value: formatInr(d.amount) })),
+          ...data.statutory.map((s) => ({ label: s.name, value: formatInr(s.amount) })),
+          { label: "Total Statutory Deductions", value: formatInr(data.statutoryDeductions), bold: true },
+          { label: "Total Other Deductions", value: formatInr(data.otherDeductions), bold: true },
+        ]);
+
+        if (data.employerContributions.length > 0) {
+          drawSection(
+            "Employer Contributions (Informational)",
+            data.employerContributions.map((c) => ({ label: c.name, value: formatInr(c.amount) })),
+          );
+        }
+
+        // Net Payable Box
+        const netY = doc.y + 4;
+        doc.rect(left, netY, pageWidth, 28).fill("#0f172a");
+        doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(12);
+        doc.text("NET PAYABLE", left + 12, netY + 8);
+        doc.text(formatInr(data.netPay), left + pageWidth - 180, netY + 8, { width: 168, align: "right" });
+
+        // Footer
+        const generatedAt = new Date().toISOString();
+        doc.fillColor("#64748b").font("Helvetica").fontSize(8);
+        doc.text(`System-generated payslip from SSVM ERP Payroll • Generated ${generatedAt}`, left, netY + 42);
+        doc.text("Confidential — For employee use only. Bank account numbers are omitted for security.", left, netY + 54);
+
+        doc.end();
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
   }
 }

@@ -54,6 +54,14 @@ export const jwtVerificationTotal = new client.Counter({
 });
 safeRegister(jwtVerificationTotal);
 
+// ─── Payslip PDF Failures (B9.3) ───
+export const payslipPdfFailuresTotal = new client.Counter({
+  registers: [],
+  name: "ssvm_payslip_pdf_failures_total",
+  help: "Total number of payslip PDF generation failures",
+});
+safeRegister(payslipPdfFailuresTotal);
+
 // ─── Public Form Submissions (GAP A5) ───
 export const publicFormSubmissionsTotal = new client.Counter({
   registers: [],
