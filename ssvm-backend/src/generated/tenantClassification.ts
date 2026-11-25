@@ -5114,6 +5114,11 @@ export const TENANT_CLASSIFICATION = {
   "PayrollAbsence": {
     "model": "PayrollAbsence",
     "table": "payroll_absences",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5127,17 +5132,17 @@ export const TENANT_CLASSIFICATION = {
         ]
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
   "PayrollCalendarDay": {
     "model": "PayrollCalendarDay",
     "table": "payroll_calendar_days",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5151,17 +5156,17 @@ export const TENANT_CLASSIFICATION = {
         ]
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
   "PayrollItem": {
     "model": "PayrollItem",
     "table": "payroll_items",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5186,17 +5191,17 @@ export const TENANT_CLASSIFICATION = {
         ]
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
   "PayrollRun": {
     "model": "PayrollRun",
     "table": "payroll_runs",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5217,17 +5222,17 @@ export const TENANT_CLASSIFICATION = {
         "referencedFields": []
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
   "PayrollStatutorySetting": {
     "model": "PayrollStatutorySetting",
     "table": "payroll_statutory_settings",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5241,11 +5246,6 @@ export const TENANT_CLASSIFICATION = {
         ]
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
@@ -5966,6 +5966,11 @@ export const TENANT_CLASSIFICATION = {
   "SalaryAssignment": {
     "model": "SalaryAssignment",
     "table": "salary_assignments",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -5986,17 +5991,17 @@ export const TENANT_CLASSIFICATION = {
         "referencedFields": []
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },
   "SalaryComponent": {
     "model": "SalaryComponent",
     "table": "salary_components",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
     "relations": [
       {
         "relation": "school",
@@ -6021,11 +6026,6 @@ export const TENANT_CLASSIFICATION = {
         ]
       }
     ],
-    "migrationCoverage": "PRESENT",
-    "classification": "direct",
-    "schoolIdField": "schoolId",
-    "schoolIdColumn": "schoolId",
-    "path": [],
     "verification": "UNVERIFIED",
     "score": 0
   },

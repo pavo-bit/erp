@@ -5124,6 +5124,11 @@
     {
       "model": "PayrollAbsence",
       "table": "payroll_absences",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5137,17 +5142,17 @@
           ]
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
     {
       "model": "PayrollCalendarDay",
       "table": "payroll_calendar_days",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5161,17 +5166,17 @@
           ]
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
     {
       "model": "PayrollItem",
       "table": "payroll_items",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5196,17 +5201,17 @@
           ]
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
     {
       "model": "PayrollRun",
       "table": "payroll_runs",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5227,17 +5232,17 @@
           "referencedFields": []
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
     {
       "model": "PayrollStatutorySetting",
       "table": "payroll_statutory_settings",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5251,11 +5256,6 @@
           ]
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
@@ -5976,6 +5976,11 @@
     {
       "model": "SalaryAssignment",
       "table": "salary_assignments",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -5996,17 +6001,17 @@
           "referencedFields": []
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
     {
       "model": "SalaryComponent",
       "table": "salary_components",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
       "relations": [
         {
           "relation": "school",
@@ -6031,11 +6036,6 @@
           ]
         }
       ],
-      "migrationCoverage": "PRESENT",
-      "classification": "direct",
-      "schoolIdField": "schoolId",
-      "schoolIdColumn": "schoolId",
-      "path": [],
       "verification": "UNVERIFIED",
       "score": 0
     },
