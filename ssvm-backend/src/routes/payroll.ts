@@ -834,6 +834,8 @@ router.post("/absences/sync-teacher-attendance", authenticate, attendanceOrRunEd
 });
 
 router.post("/absences/sync-staff-attendance", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
+  res.setHeader("Deprecation", "true");
+  res.setHeader("X-Canonical-Endpoint", "/api/v1/hr/staff-attendance/sync-to-payroll");
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const period = payrollPeriod(req);

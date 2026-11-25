@@ -12,6 +12,7 @@ import logger from "../lib/logger";
 import { getRedisClient, isRedisAvailable } from "../lib/redis";
 import { enqueueNotification } from "./queue";
 import { assessLateFinesDaily } from "./lateFines";
+import { activateDueSalaryAssignments } from "../services/salary-activation.service";
 
 const execAsync = promisify(exec);
 const env = getEnv();
@@ -45,6 +46,10 @@ export function startMaintenanceWorker(): Worker | undefined {
 
         case "assess-late-fines":
           await assessLateFinesDaily();
+          break;
+
+        case "activate-due-salary-assignments":
+          await activateDueSalaryAssignments();
           break;
 
         default:

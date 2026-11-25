@@ -74,6 +74,12 @@ async function scheduleMaintenanceJobs() {
     );
   }
 
+  await maintenanceQueue.upsertJobScheduler(
+    "daily-salary-activation",
+    { pattern: "5 0 * * *" },
+    { name: "activate-due-salary-assignments" }
+  );
+
   logger.info("Maintenance jobs scheduled");
 }
 
