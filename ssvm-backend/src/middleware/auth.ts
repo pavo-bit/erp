@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import * as argon2 from "argon2";
-import prisma from "../lib/prisma";
+import prisma, { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import { verifyAccessToken, isTokenExpiredError, AccessTokenPayload } from "../lib/tokens";
 import { jwtVerificationTotal, wrongPortalDenialsTotal } from "./metrics";
@@ -354,10 +354,17 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
         res.status(401).json({ success: false, error: "Staff session is invalid. Please sign in again.", code: "SESSION_REVOKED" });
         return;
       }
-      const activeSession = await authDb.userSession.findUnique({
-        where: { sessionId },
-        select: { userId: true, isActive: true, expiresAt: true },
-      });
+      const activeSession = user.schoolId
+        ? await runWithTenantDatabaseTransaction(user.schoolId, async (tx) =>
+            tx.userSession.findUnique({
+              where: { sessionId },
+              select: { userId: true, isActive: true, expiresAt: true },
+            }),
+          )
+        : await authDb.userSession.findUnique({
+            where: { sessionId },
+            select: { userId: true, isActive: true, expiresAt: true },
+          });
       if (!activeSession || activeSession.userId !== userId || !activeSession.isActive || activeSession.expiresAt <= new Date()) {
         res.status(401).json({ success: false, error: "Staff session has been revoked. Please sign in again.", code: "SESSION_REVOKED" });
         return;

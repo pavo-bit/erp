@@ -29,6 +29,9 @@ model School {
   deletedById                                                           String?
   schoolGroupId                                                         String?
   tenantState                                                           TenantState                  @default(PROVISIONING)
+  designatedPayrollApproverId                                           String?
+  designatedPayrollApproverSetAt                                        DateTime?
+  designatedPayrollApproverSetById                                      String?
   AccountingPeriod                                                      AccountingPeriod[]
   BankReconciliation                                                    BankReconciliation[]
   Budget                                                                Budget[]
@@ -1128,6 +1131,8 @@ model SalaryAssignment {
   rejectedById         String?
   rejectedAt           DateTime?
   rejectionReason      String?
+  changeReason         String?
+  decisionReason       String?
   supersededAt         DateTime?
   createdAt            DateTime          @default(now())
   school               School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -1337,22 +1342,33 @@ model SalaryBulkImport {
 }
 
 model EmployeeBankAccount {
-  id              String   @id @default(cuid())
-  schoolId        String
-  userId          String
-  beneficiaryName String
-  bankName        String?
-  accountNumber   String
-  ifscCode        String
-  accountType     String   @default("SAVINGS")
-  isVerified      Boolean  @default(false)
-  updatedById     String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  id                     String    @id @default(cuid())
+  schoolId               String
+  userId                 String
+  beneficiaryName        String
+  bankName               String?
+  accountNumber          String?
+  accountNumberEncrypted String?
+  accountLast4           String?
+  encryptionKeyVersion   String?
+  ifscCode               String
+  accountType            String    @default("SAVINGS")
+  status                 String    @default("PENDING_APPROVAL")
+  isVerified             Boolean   @default(false)
+  changeReason           String?
+  approvedById           String?
+  approvedAt             DateTime?
+  rejectedById           String?
+  rejectedAt             DateTime?
+  rejectionReason        String?
+  updatedById            String
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  school                 School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@unique([schoolId, userId])
   @@index([schoolId])
+  @@index([schoolId, status])
   @@map("employee_bank_accounts")
 }
 

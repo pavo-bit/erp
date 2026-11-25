@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Router, Response } from "express";
-import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
+import { AuthRequest, authenticate } from "../middleware/auth";
+import {
+  requirePayrollPermission,
+  resolvePayrollPermissions,
+} from "../lib/payroll-permissions";
 import { Prisma, LedgerReferenceType, LedgerModule, LedgerSource } from "@prisma/client";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
@@ -30,9 +34,32 @@ import { syncStaffAttendanceToPayroll } from "./staff-attendance";
 const router = Router();
 router.use("/", catalogueBulkRoutes);
 router.use("/", exportRoutes);
-const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const erpAdmin = requireRole("ERP_ADMIN");
+const payrollView = requirePayrollPermission("PAYROLL_VIEW");
+const assignmentCreator = requirePayrollPermission("PAYROLL_ASSIGNMENT_CREATE");
+const salaryApprover = requirePayrollPermission("SALARY_APPROVE");
+const componentManager = requirePayrollPermission("PAYROLL_COMPONENT_MANAGE");
+const attendanceOrRunEditor = requirePayrollPermission("STAFF_ATTENDANCE_MANAGE", "PAYROLL_RUN_CREATE");
+const runCreator = requirePayrollPermission("PAYROLL_RUN_CREATE");
+const payrollApprover = requirePayrollPermission("PAYROLL_APPROVE");
+const payrollDisburser = requirePayrollPermission("PAYROLL_DISBURSE");
+const payrollExporter = requirePayrollPermission("PAYROLL_EXPORT");
+
+async function assertGovernanceAllowsApproval(tx: TenantTx, schoolId: string): Promise<void> {
+  const adminRows = await tx.$queryRawUnsafe<RawRow[]>(
+    'SELECT COUNT(*)::int AS "count" FROM "users" WHERE "schoolId" = $1 AND "role" = \'ERP_ADMIN\' AND "isActive" = TRUE AND "deletedAt" IS NULL',
+    schoolId,
+  );
+  const erpAdminCount = Number(adminRows[0]?.count ?? 0);
+  if (erpAdminCount <= 1) {
+    const schoolRows = await tx.$queryRawUnsafe<RawRow[]>(
+      'SELECT "designatedPayrollApproverId" FROM "schools" WHERE "id" = $1 LIMIT 1',
+      schoolId,
+    );
+    if (!schoolRows[0]?.designatedPayrollApproverId) {
+      throw new Error("SINGLE_ADMIN_APPROVER_REQUIRED");
+    }
+  }
+}
 
 type RawRow = Record<string, any>;
 type TenantTx = Prisma.TransactionClient;
@@ -106,7 +133,88 @@ function csvCell(value: unknown): string {
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
-router.get("/employees", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/governance", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  try {
+    const data = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const schoolRows = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "designatedPayrollApproverId", "designatedPayrollApproverSetAt" FROM "schools" WHERE "id" = $1 LIMIT 1',
+        schoolId,
+      );
+      const admins = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "name", "email", "employeeId" FROM "users" WHERE "schoolId" = $1 AND "role" = \'ERP_ADMIN\' AND "isActive" = TRUE AND "deletedAt" IS NULL ORDER BY "name" ASC',
+        schoolId,
+      );
+      const eligibleSecondApprovers = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "name", "email", "role"::text AS "role", "employeeId", "department" FROM "users" WHERE "schoolId" = $1 AND "role" IN (\'ERP_ADMIN\', \'HR\', \'ACCOUNTANT\', \'TEACHER\') AND "isActive" = TRUE AND "deletedAt" IS NULL ORDER BY "name" ASC',
+        schoolId,
+      );
+      const designatedId = schoolRows[0]?.designatedPayrollApproverId ?? null;
+      const designatedApprover = eligibleSecondApprovers.find((u) => u.id === designatedId) ?? null;
+      return {
+        erpAdminCount: admins.length,
+        singleAdminGovernanceWarning: admins.length <= 1 && !designatedId,
+        designatedApproverId: designatedId,
+        designatedApproverSetAt: schoolRows[0]?.designatedPayrollApproverSetAt ?? null,
+        designatedApprover,
+        eligibleSecondApprovers: eligibleSecondApprovers.filter((u) => u.id !== req.user!.id),
+        myPermissions: resolvePayrollPermissions(req.user!),
+      };
+    });
+    res.json({ success: true, data });
+  } catch (error) {
+    logger.error({ err: error }, "Load payroll governance failed");
+    res.status(500).json({ success: false, error: "Unable to load payroll governance settings" });
+  }
+});
+
+router.post("/governance/designate-approver", authenticate, salaryApprover, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const targetUserId = String(req.body?.userId ?? "").trim();
+  if (!targetUserId) {
+    res.status(400).json({ success: false, error: "Provide target userId to designate as second approver." });
+    return;
+  }
+  if (targetUserId === req.user!.id) {
+    res.status(403).json({ success: false, error: "You cannot designate yourself as the second approver.", code: "SELF_DESIGNATION_FORBIDDEN" });
+    return;
+  }
+  try {
+    const updated = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const target = await assertEligibleEmployeeInTx(tx, schoolId, targetUserId);
+      await tx.$executeRawUnsafe(
+        'UPDATE "schools" SET "designatedPayrollApproverId" = $2, "designatedPayrollApproverSetAt" = NOW(), "designatedPayrollApproverSetById" = $3 WHERE "id" = $1',
+        schoolId, targetUserId, req.user!.id,
+      );
+      await audit(tx, schoolId, req.user!.id, "PAYROLL_SECOND_APPROVER_DESIGNATED", "School", schoolId, {
+        designatedApproverId: targetUserId,
+        designatedApproverName: target.name,
+        designatedApproverRole: target.role,
+      });
+      return {
+        designatedApproverId: targetUserId,
+        designatedApproverName: target.name,
+        designatedApproverRole: target.role,
+      };
+    });
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    if (error instanceof EmployeeEligibilityError) {
+      res.status(error.statusCode).json({ success: false, error: error.message, code: error.code });
+      return;
+    }
+    if (error instanceof Error && error.message === "EMPLOYEE_NOT_FOUND") {
+      res.status(404).json({ success: false, error: "Designated user does not exist in this school." });
+      return;
+    }
+    logger.error({ err: error }, "Designate payroll second approver failed");
+    res.status(500).json({ success: false, error: "Unable to designate second approver" });
+  }
+});
+
+router.get("/employees", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -125,7 +233,7 @@ router.get("/employees", authenticate, payrollAccess, async (req: AuthRequest, r
   }
 });
 
-router.get("/assignments", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/assignments", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -142,7 +250,7 @@ router.get("/assignments", authenticate, payrollAccess, async (req: AuthRequest,
   }
 });
 
-router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/assignments", authenticate, assignmentCreator, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const userId = String(req.body?.userId ?? "");
@@ -151,6 +259,7 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
   const calendarCode = String(req.body?.calendarCode ?? "SCHOOL").trim().toUpperCase();
   const components = Array.isArray(req.body?.components) ? req.body.components : [];
   const statutoryProfile = objectValue(req.body?.statutoryProfile);
+  const changeReason = req.body?.changeReason ? String(req.body.changeReason).trim().slice(0, 500) : null;
   if (!userId || !isValidDateKey(effectiveFrom) || !Number.isFinite(basicPay) || basicPay < 0 || !calendarCode) {
     res.status(400).json({ success: false, error: "Provide employee, effective date, non-negative monthly basic pay and calendar code." });
     return;
@@ -196,8 +305,8 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
       const previousActive = history.find((entry) => ["ACTIVE", "APPROVED"].includes(String(entry.status)));
 
       await tx.$executeRawUnsafe(
-        'INSERT INTO "salary_assignments" ("id", "schoolId", "userId", "effectiveFrom", "basicPay", "payFrequency", "currencyCode", "calendarCode", "statutoryProfile", "status", "version", "previousAssignmentId", "createdById", "createdAt") VALUES ($1, $2, $3, $4::date, $5, \'MONTHLY\', \'INR\', $6, $7::jsonb, \'PENDING_APPROVAL\', $8, $9, $10, NOW())',
-        assignmentId, schoolId, userId, effectiveFrom, roundMoney(basicPay), calendarCode, jsonValue(statutoryProfile, {}), nextVersion, previousActive ? String(previousActive.id) : null, req.user!.id,
+        'INSERT INTO "salary_assignments" ("id", "schoolId", "userId", "effectiveFrom", "basicPay", "payFrequency", "currencyCode", "calendarCode", "statutoryProfile", "status", "version", "previousAssignmentId", "changeReason", "createdById", "createdAt") VALUES ($1, $2, $3, $4::date, $5, \'MONTHLY\', \'INR\', $6, $7::jsonb, \'PENDING_APPROVAL\', $8, $9, $10, $11, NOW())',
+        assignmentId, schoolId, userId, effectiveFrom, roundMoney(basicPay), calendarCode, jsonValue(statutoryProfile, {}), nextVersion, previousActive ? String(previousActive.id) : null, changeReason, req.user!.id,
       );
 
       for (let index = 0; index < components.length; index += 1) {
@@ -239,14 +348,16 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
   }
 });
 
-router.post("/assignments/:id/approve", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.post("/assignments/:id/approve", authenticate, salaryApprover, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const assignmentId = String(req.params.id);
+  const decisionReason = req.body?.decisionReason ? String(req.body.decisionReason).trim().slice(0, 500) : null;
   const todayKey = new Date().toISOString().slice(0, 10);
 
   try {
     const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      await assertGovernanceAllowsApproval(tx, schoolId);
       const targetRows = await tx.$queryRawUnsafe<RawRow[]>(
         'SELECT "id", "userId", "effectiveFrom"::text AS "effectiveFrom", "status", "createdById" FROM "salary_assignments" WHERE "schoolId" = $1 AND "id" = $2 FOR UPDATE',
         schoolId, assignmentId,
@@ -285,12 +396,12 @@ router.post("/assignments/:id/approve", authenticate, erpAdmin, async (req: Auth
       }
 
       await tx.$executeRawUnsafe(
-        'UPDATE "salary_assignments" SET "status" = $3, "approvedById" = $4, "approvedAt" = NOW() WHERE "id" = $1 AND "schoolId" = $2',
-        assignmentId, schoolId, nextStatus, req.user!.id,
+        'UPDATE "salary_assignments" SET "status" = $3, "approvedById" = $4, "approvedAt" = NOW(), "decisionReason" = $5 WHERE "id" = $1 AND "schoolId" = $2',
+        assignmentId, schoolId, nextStatus, req.user!.id, decisionReason,
       );
 
       await audit(tx, schoolId, req.user!.id, "SALARY_ASSIGNMENT_APPROVED", "SalaryAssignment", assignmentId, {
-        userId: employeeId, effectiveFrom, status: nextStatus, previousAssignmentId: previous?.id ?? null,
+        userId: employeeId, effectiveFrom, status: nextStatus, previousAssignmentId: previous?.id ?? null, decisionReason,
       });
 
       return { id: assignmentId, status: nextStatus };
@@ -302,6 +413,7 @@ router.post("/assignments/:id/approve", authenticate, erpAdmin, async (req: Auth
       return;
     }
     const message = error instanceof Error ? error.message : "";
+    if (message === "SINGLE_ADMIN_APPROVER_REQUIRED") return void res.status(409).json({ success: false, error: "Single-admin governance rule: designate a second payroll approver before approving salary assignments.", code: "SINGLE_ADMIN_APPROVER_REQUIRED" });
     if (message === "ASSIGNMENT_NOT_FOUND") return void res.status(404).json({ success: false, error: "Salary assignment not found." });
     if (message === "ASSIGNMENT_NOT_PENDING") return void res.status(409).json({ success: false, error: "Only pending salary assignments can be approved." });
     if (message === "MAKER_CANNOT_APPROVE") return void res.status(403).json({ success: false, error: "Maker-checker rule: the person who created the salary assignment cannot approve it." });
@@ -311,7 +423,7 @@ router.post("/assignments/:id/approve", authenticate, erpAdmin, async (req: Auth
   }
 });
 
-router.post("/assignments/:id/reject", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.post("/assignments/:id/reject", authenticate, salaryApprover, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const assignmentId = String(req.params.id);
@@ -354,7 +466,7 @@ router.post("/assignments/:id/reject", authenticate, erpAdmin, async (req: AuthR
   }
 });
 
-router.get("/calendar", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/calendar", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const month = Number(req.query.month);
@@ -380,7 +492,7 @@ router.get("/calendar", authenticate, payrollAccess, async (req: AuthRequest, re
   }
 });
 
-router.put("/calendar", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.put("/calendar", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const calendarCode = String(req.body?.calendarCode ?? "SCHOOL").trim().toUpperCase();
@@ -415,7 +527,7 @@ router.put("/calendar", authenticate, payrollEditor, async (req: AuthRequest, re
   }
 });
 
-router.post("/absences", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/absences", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const userId = String(req.body?.userId ?? "");
@@ -465,7 +577,7 @@ const DEFAULT_STATUTORY: Record<string, { enabled: boolean; config: Record<strin
   LEAVE_POLICY: { enabled: false, config: { paidLeaveTypes: [], unpaidLeaveTypes: [] } },
 };
 
-router.get("/statutory-settings", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/statutory-settings", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -489,7 +601,7 @@ router.get("/statutory-settings", authenticate, payrollAccess, async (req: AuthR
   }
 });
 
-router.put("/statutory-settings/:code", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.put("/statutory-settings/:code", authenticate, componentManager, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const code = String(req.params.code ?? "").toUpperCase();
@@ -535,7 +647,7 @@ router.put("/statutory-settings/:code", authenticate, erpAdmin, async (req: Auth
   }
 });
 
-router.get("/statutory-settings/history", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/statutory-settings/history", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -575,7 +687,7 @@ function eachDate(start: string, end: string): string[] {
   return values;
 }
 
-router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/absences/sync-approved-leave", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const period = payrollPeriod(req);
@@ -661,7 +773,7 @@ router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async 
   }
 });
 
-router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/absences/sync-teacher-attendance", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const period = payrollPeriod(req);
@@ -721,7 +833,7 @@ router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, as
   }
 });
 
-router.post("/absences/sync-staff-attendance", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/absences/sync-staff-attendance", authenticate, attendanceOrRunEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const period = payrollPeriod(req);
@@ -743,7 +855,7 @@ router.post("/absences/sync-staff-attendance", authenticate, payrollEditor, asyn
   }
 });
 
-router.get("/runs", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/runs", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -760,7 +872,7 @@ router.get("/runs", authenticate, payrollAccess, async (req: AuthRequest, res: R
   }
 });
 
-router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/runs", authenticate, runCreator, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const month = Number(req.body?.month);
@@ -1084,12 +1196,13 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
   }
 });
 
-router.post("/runs/:id/approve", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.post("/runs/:id/approve", authenticate, payrollApprover, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const runId = String(req.params.id);
   try {
     const approved = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      await assertGovernanceAllowsApproval(tx, schoolId);
       const rows = await tx.$queryRawUnsafe<RawRow[]>(
         'SELECT "id", "status", "createdById" FROM "payroll_runs" WHERE "schoolId" = $1 AND "id" = $2 FOR UPDATE',
         schoolId, runId,
@@ -1108,6 +1221,7 @@ router.post("/runs/:id/approve", authenticate, erpAdmin, async (req: AuthRequest
     res.json({ success: true, data: approved });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if (message === "SINGLE_ADMIN_APPROVER_REQUIRED") return void res.status(409).json({ success: false, error: "Single-admin governance rule: designate a second payroll approver before approving payroll runs.", code: "SINGLE_ADMIN_APPROVER_REQUIRED" });
     if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
     if (message === "PAYROLL_RUN_NOT_DRAFT") return void res.status(409).json({ success: false, error: "Only a draft payroll run can be approved." });
     if (message === "MAKER_CANNOT_APPROVE") return void res.status(403).json({ success: false, error: "Maker-checker rule: the person who created the draft cannot approve it." });
@@ -1116,7 +1230,7 @@ router.post("/runs/:id/approve", authenticate, erpAdmin, async (req: AuthRequest
   }
 });
 
-router.post("/runs/:id/lock", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.post("/runs/:id/lock", authenticate, payrollApprover, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const runId = String(req.params.id);
@@ -1138,6 +1252,7 @@ router.post("/runs/:id/lock", authenticate, erpAdmin, async (req: AuthRequest, r
     res.json({ success: true, data: locked });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if (message === "SINGLE_ADMIN_APPROVER_REQUIRED") return void res.status(409).json({ success: false, error: "Single-admin governance rule: designate a second payroll approver before approving payroll runs.", code: "SINGLE_ADMIN_APPROVER_REQUIRED" });
     if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
     if (message === "PAYROLL_RUN_NOT_APPROVED") return void res.status(409).json({ success: false, error: "Only an approved payroll run can be locked." });
     logger.error({ err: error }, "Lock payroll run failed");
@@ -1145,7 +1260,7 @@ router.post("/runs/:id/lock", authenticate, erpAdmin, async (req: AuthRequest, r
   }
 });
 
-router.delete("/runs/:id", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.delete("/runs/:id", authenticate, runCreator, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const runId = String(req.params.id);
@@ -1164,6 +1279,7 @@ router.delete("/runs/:id", authenticate, payrollEditor, async (req: AuthRequest,
     res.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if (message === "SINGLE_ADMIN_APPROVER_REQUIRED") return void res.status(409).json({ success: false, error: "Single-admin governance rule: designate a second payroll approver before approving payroll runs.", code: "SINGLE_ADMIN_APPROVER_REQUIRED" });
     if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
     if (message === "PAYROLL_RUN_NOT_DRAFT") return void res.status(409).json({ success: false, error: "Approved or locked runs cannot be deleted." });
     if (message === "DELETE_FORBIDDEN") return void res.status(403).json({ success: false, error: "Only the draft maker or ERP Admin can delete this draft." });
@@ -1173,7 +1289,7 @@ router.delete("/runs/:id", authenticate, payrollEditor, async (req: AuthRequest,
 });
 
 
-router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+router.post("/runs/:id/pay", authenticate, payrollDisburser, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const runId = String(req.params.id);
@@ -1283,6 +1399,7 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
     res.json({ success: true, data: payment });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if (message === "SINGLE_ADMIN_APPROVER_REQUIRED") return void res.status(409).json({ success: false, error: "Single-admin governance rule: designate a second payroll approver before approving payroll runs.", code: "SINGLE_ADMIN_APPROVER_REQUIRED" });
     if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
     if (message === "PAYROLL_RUN_NOT_LOCKED") return void res.status(409).json({ success: false, error: "Approve and lock the payroll run before recording payment." });
     if (message === "PAYROLL_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure salary expense, the selected bank/cash account, and employee deduction liability accounts in payroll statutory settings before payment." });
@@ -1295,7 +1412,7 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
   }
 });
 
-router.get("/runs/:id/items", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/runs/:id/items", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -1312,7 +1429,7 @@ router.get("/runs/:id/items", authenticate, payrollAccess, async (req: AuthReque
   }
 });
 
-router.get("/register/:id.csv", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/register/:id.csv", authenticate, payrollExporter, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {

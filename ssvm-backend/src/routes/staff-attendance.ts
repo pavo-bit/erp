@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { Router, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
+import { AuthRequest, authenticate } from "../middleware/auth";
+import { hasPayrollPermission, requirePayrollPermission } from "../lib/payroll-permissions";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import { assertEligibleEmployeeInTx, EmployeeEligibilityError, isEligibleEmployeeRole } from "../lib/employee-eligibility";
 import { roundMoney } from "../lib/payroll-calculator";
 
 const router = Router();
-const hrOperator = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const leaveApprover = requireRole("ERP_ADMIN", "HR");
+const attendanceManager = requirePayrollPermission("STAFF_ATTENDANCE_MANAGE", "PAYROLL_RUN_CREATE");
+const leaveManager = requirePayrollPermission("STAFF_LEAVE_MANAGE");
+const leaveApprover = requirePayrollPermission("STAFF_LEAVE_APPROVE");
 
 type RawRow = Record<string, any>;
 type TenantTx = Prisma.TransactionClient;
@@ -72,7 +74,7 @@ router.post("/attendance", authenticate, async (req: AuthRequest, res: Response)
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
 
-  const isHrOperator = ["ERP_ADMIN", "HR", "ACCOUNTANT"].includes(req.user!.role);
+  const isHrOperator = hasPayrollPermission(req.user, "STAFF_ATTENDANCE_MANAGE");
   const targetUserId = isHrOperator && req.body?.userId ? String(req.body.userId) : req.user!.id;
   if (!isHrOperator && targetUserId !== req.user!.id) {
     res.status(403).json({ success: false, error: "Employees can only record their own attendance." });
@@ -120,7 +122,7 @@ router.post("/attendance", authenticate, async (req: AuthRequest, res: Response)
 router.get("/attendance", authenticate, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
-  const isHrOperator = ["ERP_ADMIN", "HR", "ACCOUNTANT"].includes(req.user!.role);
+  const isHrOperator = hasPayrollPermission(req.user, "STAFF_ATTENDANCE_MANAGE");
   const filterUserId = isHrOperator ? (req.query.userId ? String(req.query.userId) : null) : req.user!.id;
   const month = req.query.month ? Number(req.query.month) : new Date().getUTCMonth() + 1;
   const year = req.query.year ? Number(req.query.year) : new Date().getUTCFullYear();
@@ -160,7 +162,7 @@ router.get("/attendance", authenticate, async (req: AuthRequest, res: Response) 
 router.get("/leave-balances", authenticate, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
-  const isHrOperator = ["ERP_ADMIN", "HR", "ACCOUNTANT"].includes(req.user!.role);
+  const isHrOperator = hasPayrollPermission(req.user, "STAFF_LEAVE_MANAGE");
   const targetUserId = isHrOperator && req.query.userId ? String(req.query.userId) : req.user!.id;
   const year = req.query.year ? Number(req.query.year) : new Date().getUTCFullYear();
 
@@ -178,7 +180,7 @@ router.get("/leave-balances", authenticate, async (req: AuthRequest, res: Respon
   }
 });
 
-router.put("/leave-balances", authenticate, hrOperator, async (req: AuthRequest, res: Response) => {
+router.put("/leave-balances", authenticate, leaveManager, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const userId = String(req.body?.userId ?? "");
@@ -276,7 +278,7 @@ router.post("/leaves", authenticate, async (req: AuthRequest, res: Response) => 
 router.get("/leaves", authenticate, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
-  const isHrOperator = ["ERP_ADMIN", "HR", "ACCOUNTANT"].includes(req.user!.role);
+  const isHrOperator = hasPayrollPermission(req.user, "STAFF_LEAVE_MANAGE");
   const filterUserId = isHrOperator ? (req.query.userId ? String(req.query.userId) : null) : req.user!.id;
   try {
     const rows = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
@@ -480,7 +482,7 @@ export async function syncStaffAttendanceToPayroll(
   return { synced, paid, unpaid, skippedNonWorking, skippedManualOverride };
 }
 
-router.post("/sync-to-payroll", authenticate, hrOperator, async (req: AuthRequest, res: Response) => {
+router.post("/sync-to-payroll", authenticate, attendanceManager, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const month = Number(req.body?.month);

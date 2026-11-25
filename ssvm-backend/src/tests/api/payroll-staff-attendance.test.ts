@@ -25,6 +25,11 @@ describe("Non-Teaching Staff Attendance, Leave & Payroll Integration (Block B7)"
     librarianId = librarian.user.id;
     librarianToken = librarian.token;
 
+    await request(app)
+      .post("/api/v1/hr/payroll/governance/designate-approver")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ userId: hr.user.id });
+
     // 30 working days of 1 unit each for Nov 2026
     const days = Array.from({ length: 30 }, (_, i) => ({
       date: `2026-11-${String(i + 1).padStart(2, "0")}`,

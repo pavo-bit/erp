@@ -1,3 +1,5 @@
+import { PAYROLL_PERMISSION_SET } from "./payroll-permissions";
+
 /**
  * Server-side permission contract for school staff roles.
  * Each permission is stored as "<module>.<action>" in PermissionGroup.permissions.
@@ -19,6 +21,7 @@ export const STAFF_PERMISSION_MODULES = {
   reception: "Reception",
   discipline: "Discipline",
   documents: "Documents",
+  hr_payroll: "HR & Payroll",
 } as const;
 
 /**
@@ -109,10 +112,12 @@ export function normalizeStaffPermissions(value: unknown): string[] | null {
   const permissions = [...new Set(value as string[])];
   if (permissions.length > 150) return null;
   for (const permission of permissions) {
+    if (PAYROLL_PERMISSION_SET.has(permission)) continue;
     const [module, action, ...extra] = permission.split(".");
     if (extra.length || !MODULE_KEYS.has(module) || !ACTION_KEYS.has(action)) return null;
   }
   for (const permission of permissions) {
+    if (PAYROLL_PERMISSION_SET.has(permission)) continue;
     const module = permission.split(".")[0];
     if (!permissions.includes(module + ".read")) return null;
   }
@@ -137,6 +142,7 @@ function getModuleForPath(path: string): string | null {
     [/\/reception(\/|$)/, "reception"],
     [/\/discipline(\/|$)/, "discipline"],
     [/\/(documents|storage|certificates)(\/|$)/, "documents"],
+    [/\/hr(\/|$)|\/admin\/payroll(\/|$)/, "hr_payroll"],
   ];
   for (const [pattern, module] of rules) {
     if (pattern.test(value)) return module;
@@ -182,6 +188,14 @@ export function hasStaffRequestPermission(
   method: string,
 ): boolean {
   if (!Array.isArray(permissions)) return false;
+  // Granular payroll/HR capability tokens (e.g. PAYROLL_APPROVE) are enforced by requirePayrollPermission;
+  // allow the request past the coarse path gate if any payroll capability or hr_payroll permission is present.
+  const lowerPath = path.toLowerCase();
+  if (/\/hr(\/|$)|\/admin\/payroll(\/|$)/.test(lowerPath)) {
+    if (permissions.some((p) => typeof p === "string" && PAYROLL_PERMISSION_SET.has(p))) {
+      return true;
+    }
+  }
   const required = permissionForRequest(path, method);
   if (!required) return false;
   const module = required.split(".")[0];

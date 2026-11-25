@@ -36,6 +36,11 @@ describe("Payroll PDF Payslips & Bank-Transfer Export (Block B6)", () => {
     empAId = empA.user.id;
     empBToken = empB.token;
 
+    await request(app)
+      .post("/api/v1/hr/payroll/governance/designate-approver")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ userId: accountant.user.id });
+
     const days = Array.from({ length: 30 }, (_, i) => ({
       date: `2026-11-${String(i + 1).padStart(2, "0")}`,
       dayType: "WORKING",

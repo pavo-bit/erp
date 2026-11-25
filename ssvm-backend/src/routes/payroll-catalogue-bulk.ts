@@ -4,7 +4,8 @@ import multer from "multer";
 import Papa from "papaparse";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
-import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
+import { AuthRequest, authenticate } from "../middleware/auth";
+import { requirePayrollPermission } from "../lib/payroll-permissions";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import {
@@ -19,8 +20,9 @@ import {
 import { toDecimal } from "../lib/money";
 
 const router = Router();
-const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
+const payrollView = requirePayrollPermission("PAYROLL_VIEW");
+const componentManager = requirePayrollPermission("PAYROLL_COMPONENT_MANAGE");
+const assignmentCreator = requirePayrollPermission("PAYROLL_ASSIGNMENT_CREATE");
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -76,7 +78,7 @@ async function audit(
 // Component Catalogue (versioned, school-scoped)
 // ═══════════════════════════════════════════════
 
-router.get("/component-catalogue", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/component-catalogue", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const activeOnly = req.query.activeOnly === "true";
@@ -94,7 +96,7 @@ router.get("/component-catalogue", authenticate, payrollAccess, async (req: Auth
   }
 });
 
-router.post("/component-catalogue", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/component-catalogue", authenticate, componentManager, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const code = String(req.body?.code ?? "").trim().toUpperCase();
@@ -152,7 +154,7 @@ router.post("/component-catalogue", authenticate, payrollEditor, async (req: Aut
   }
 });
 
-router.patch("/component-catalogue/:id/status", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.patch("/component-catalogue/:id/status", authenticate, componentManager, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const id = String(req.params.id);
@@ -199,7 +201,7 @@ const BULK_HEADERS = [
   "componentAmount",
 ];
 
-router.get("/assignments/bulk/template", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/assignments/bulk/template", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const format = String(req.query.format ?? "csv").toLowerCase();
   const sampleRow = ["teacher@school.edu", "", "2026-11-01", "30000", "SCHOOL", "false", "false", "false", "0", "HRA", "6000"];
 
@@ -258,7 +260,7 @@ async function parseBulkRows(req: AuthRequest): Promise<{ fileName: string; file
   return { fileName: "empty.csv", fileFormat: "CSV", rows: [] };
 }
 
-router.post("/assignments/bulk/preview", authenticate, payrollEditor, upload.single("file"), async (req: AuthRequest, res: Response) => {
+router.post("/assignments/bulk/preview", authenticate, assignmentCreator, upload.single("file"), async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
 
@@ -387,7 +389,7 @@ router.post("/assignments/bulk/preview", authenticate, payrollEditor, upload.sin
   }
 });
 
-router.post("/assignments/bulk/:importId/commit", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.post("/assignments/bulk/:importId/commit", authenticate, assignmentCreator, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const importId = String(req.params.importId);
@@ -459,7 +461,7 @@ router.post("/assignments/bulk/:importId/commit", authenticate, payrollEditor, a
   }
 });
 
-router.get("/assignments/bulk/history", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/assignments/bulk/history", authenticate, payrollView, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {

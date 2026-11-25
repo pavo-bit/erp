@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Router, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
+import { AuthRequest, authenticate } from "../middleware/auth";
+import { requirePayrollPermission } from "../lib/payroll-permissions";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import { assertEligibleEmployeeInTx, EmployeeEligibilityError } from "../lib/employee-eligibility";
@@ -9,9 +10,9 @@ import { PayslipPdfService } from "../services/payslip-pdf.service";
 import { sumDecimals, toDecimal } from "../lib/money";
 
 const router = Router();
-const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
-const financeExporter = requireRole("ERP_ADMIN", "ACCOUNTANT");
+const bankDetailsViewer = requirePayrollPermission("PAYROLL_BANK_DETAILS_VIEW", "PAYROLL_VIEW");
+const bankDetailsEditor = requirePayrollPermission("PAYROLL_BANK_DETAILS_EDIT");
+const financeExporter = requirePayrollPermission("PAYROLL_EXPORT");
 
 type RawRow = Record<string, any>;
 type TenantTx = Prisma.TransactionClient;
@@ -76,7 +77,7 @@ async function audit(
 // Employee Bank Details (Masked in Normal Views)
 // ═══════════════════════════════════════════════
 
-router.get("/bank-details", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
+router.get("/bank-details", authenticate, bankDetailsViewer, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
@@ -108,7 +109,7 @@ router.get("/bank-details", authenticate, payrollAccess, async (req: AuthRequest
   }
 });
 
-router.put("/bank-details/:userId", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+router.put("/bank-details/:userId", authenticate, bankDetailsEditor, async (req: AuthRequest, res: Response) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const userId = String(req.params.userId);
