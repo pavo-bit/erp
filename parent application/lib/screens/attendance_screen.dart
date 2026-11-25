@@ -168,7 +168,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
 class _AttendanceCalendar extends StatelessWidget {
   final DateTime month; final Map<String, String> statuses; final String Function(DateTime) keyFor;
-  const _AttendanceCalendar({super.key, required this.month, required this.statuses, required this.keyFor});
+  const _AttendanceCalendar({required this.month, required this.statuses, required this.keyFor});
   @override
   Widget build(BuildContext context) {
     final first = DateTime(month.year, month.month, 1);

@@ -86,7 +86,7 @@ class ServiceTile extends StatelessWidget {
     child: Container(constraints: const BoxConstraints(minHeight: 112), padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(18)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Container(width: 35, height: 35, decoration: BoxDecoration(color: Colors.white.withOpacity(.8), borderRadius: BorderRadius.circular(11)),
+        Container(width: 35, height: 35, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .8), borderRadius: BorderRadius.circular(11)),
           child: Icon(icon, color: color, size: 19)),
         const SizedBox(height: 12),
         Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,

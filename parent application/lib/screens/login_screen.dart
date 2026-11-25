@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
           if (_error != null) ...[
             Container(padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(color: AppTheme.coralSoft, borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.coral.withOpacity(.18))),
+                border: Border.all(color: AppTheme.coral.withValues(alpha: .18))),
               child: Row(children: [
                 const Icon(Icons.error_outline, color: AppTheme.coral, size: 19),
                 const SizedBox(width: 9),

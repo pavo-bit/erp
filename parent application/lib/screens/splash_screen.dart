@@ -19,8 +19,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTheme.forestDeep,
     body: Stack(children: [
-      Positioned(top: -90, right: -70, child: _orb(250, AppTheme.green.withOpacity(.18))),
-      Positioned(bottom: -120, left: -85, child: _orb(280, AppTheme.gold.withOpacity(.10))),
+      Positioned(top: -90, right: -70, child: _orb(250, AppTheme.green.withValues(alpha: .18))),
+      Positioned(bottom: -120, left: -85, child: _orb(280, AppTheme.gold.withValues(alpha: .10))),
       Center(child: FadeTransition(
         opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOut),
         child: ScaleTransition(
@@ -29,8 +29,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
               width: 82, height: 82,
-              decoration: BoxDecoration(color: Colors.white.withOpacity(.10),
-                borderRadius: BorderRadius.circular(27), border: Border.all(color: Colors.white.withOpacity(.18))),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(27), border: Border.all(color: Colors.white.withValues(alpha: .18))),
               child: const Center(child: Text('SS', style: TextStyle(
                 color: Colors.white, fontWeight: FontWeight.w900, fontSize: 27, letterSpacing: -2))),
             ),
@@ -44,10 +44,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         ),
       )),
       Positioned(bottom: 42, left: 0, right: 0, child: Column(children: [
-        SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white.withOpacity(.65))),
+        SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white.withValues(alpha: .65))),
         const SizedBox(height: 14),
         Text('YOUR FAMILY. ONE SCHOOL SPACE.',
-          style: TextStyle(color: Colors.white.withOpacity(.48), fontSize: 9, letterSpacing: 2, fontWeight: FontWeight.w700)),
+          style: TextStyle(color: Colors.white.withValues(alpha: .48), fontSize: 9, letterSpacing: 2, fontWeight: FontWeight.w700)),
       ])),
     ]),
   );
