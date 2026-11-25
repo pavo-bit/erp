@@ -673,7 +673,7 @@ export function requireContentAdmin() {
 }
 
 export function requireHRAdmin() {
-  return requireRole("ERP_ADMIN", "HR");
+  return requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 }
 
 export function requireAcademicAdmin() {

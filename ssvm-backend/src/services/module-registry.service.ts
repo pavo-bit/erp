@@ -112,7 +112,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     isCore: false,
     dependencies: ['FINANCE'],
     routePrefixes: ['/api/v1/hr', '/api/v1/admin/payroll'],
-    portalVisibility: ['ERP_ADMIN', 'TEACHER'],
+    portalVisibility: ['ERP_ADMIN', 'HR', 'ACCOUNTANT', 'TEACHER'],
   },
   {
     id: 'INVENTORY',

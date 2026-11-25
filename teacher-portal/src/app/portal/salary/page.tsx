@@ -53,7 +53,7 @@ export default function SalaryPage() {
                     <div className="flex flex-col items-end">
                       <span className="text-lg font-black text-slate-900">₹{Number(slip.netSalary || slip.amount || 0).toLocaleString()}</span>
                       <button
-                        onClick={() => window.open(`/api/v1/hr/salaries/${slip.id}/payslip`, "_blank")}
+                        onClick={() => window.open("/api/v1/hr/payroll/payslips/" + slip.id, "_blank")}
                         className="text-sm text-emerald-600 font-bold flex items-center gap-1 hover:text-emerald-700 mt-1"
                       >
                         <Download className="w-3.5 h-3.5" /> View Payslip
