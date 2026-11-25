@@ -56,9 +56,11 @@ describe("Multi-Tenant Isolation across Core Modules (Restricted Role)", () => {
     schoolAId = schoolA.id;
     schoolBId = schoolB.id;
 
-    // Enable LIBRARY module for tenant schools in this suite
+    // Enable optional modules explicitly for the tenant-isolation scenarios below.
     await ModuleRegistryService.setSchoolEntitlement(schoolAId, "LIBRARY", true, "SUPER_ADMIN");
     await ModuleRegistryService.setSchoolEntitlement(schoolBId, "LIBRARY", true, "SUPER_ADMIN");
+    await ModuleRegistryService.setSchoolEntitlement(schoolAId, "INVENTORY", true, "SUPER_ADMIN");
+    await ModuleRegistryService.setSchoolEntitlement(schoolBId, "INVENTORY", true, "SUPER_ADMIN");
 
     // 2. Users
     const adminA = await createTestUser(Role.ERP_ADMIN, schoolAId);

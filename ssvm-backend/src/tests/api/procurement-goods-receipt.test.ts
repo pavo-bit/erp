@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createTestApp, getTestPrisma, createTestUser, createTestSchool } from '../helpers/testApp';
 import { Role, Prisma } from '@prisma/client';
+import { ModuleRegistryService } from '../../services/module-registry.service';
 
 const app = createTestApp();
 const prisma = getTestPrisma();
@@ -20,6 +21,10 @@ describe('Goods Receipt Engine against PO Lines (B7)', () => {
     const schoolB = await createTestSchool();
     schoolAId = schoolA.id;
     schoolBId = schoolB.id;
+
+    // Inventory is an explicit optional entitlement; enable it for both test tenants.
+    await ModuleRegistryService.setSchoolEntitlement(schoolAId, "INVENTORY", true);
+    await ModuleRegistryService.setSchoolEntitlement(schoolBId, "INVENTORY", true);
 
     const managerA = await createTestUser(Role.ASSET_MANAGER, schoolAId);
     assetManagerAToken = managerA.token;

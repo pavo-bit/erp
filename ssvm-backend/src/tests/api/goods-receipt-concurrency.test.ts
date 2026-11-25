@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { Role } from "@prisma/client";
 import { createTestApp, createTestSchool, createTestUser, getTestPrisma } from "../helpers/testApp";
+import { ModuleRegistryService } from "../../services/module-registry.service";
 
 const app = createTestApp();
 const prisma = getTestPrisma();
@@ -9,6 +10,7 @@ const prisma = getTestPrisma();
 describe("goods receipt serializable concurrency", () => {
   it("records only one receipt when two requests receive the same purchase order concurrently", async () => {
     const school = await createTestSchool();
+    await ModuleRegistryService.setSchoolEntitlement(school.id, "INVENTORY", true);
     const { token } = await createTestUser(Role.ERP_ADMIN, school.id);
     const vendor = await prisma.vendor.create({ data: { schoolId: school.id, name: `Vendor-${school.id}` } });
     const location = await prisma.inventoryLocation.create({ data: { schoolId: school.id, name: `Warehouse-${school.id}` } });
