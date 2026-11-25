@@ -12,6 +12,11 @@ import {
   StatutorySetting,
   EmployeeStatutoryProfile,
 } from "../lib/payroll-calculator";
+import {
+  ELIGIBLE_EMPLOYEE_ROLES,
+  EmployeeEligibilityError,
+  assertEligibleEmployeeInTx,
+} from "../lib/employee-eligibility";
 
 const router = Router();
 const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
@@ -93,10 +98,12 @@ router.get("/employees", authenticate, payrollAccess, async (req: AuthRequest, r
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
+    const eligibleRoles = [...ELIGIBLE_EMPLOYEE_ROLES];
     const employees = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
       tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id", "name", "email", role::text AS "role", "employeeId", "department" FROM "users" WHERE "schoolId" = $1 AND "isActive" = TRUE AND "deletedAt" IS NULL AND role NOT IN (\'SUPER_ADMIN\', \'PARENT\', \'STUDENT\') ORDER BY "name" ASC',
+        'SELECT "id", "name", "email", role::text AS "role", "employeeId", "department" FROM "users" WHERE "schoolId" = $1 AND "isActive" = TRUE AND "deletedAt" IS NULL AND role::text = ANY($2::text[]) ORDER BY "name" ASC',
         schoolId,
+        eligibleRoles,
       ),
     );
     res.json({ success: true, data: employees });
@@ -156,11 +163,7 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
   try {
     const assignmentId = randomUUID();
     await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
-      const employee = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id" FROM "users" WHERE "id" = $1 AND "schoolId" = $2 AND "isActive" = TRUE AND "deletedAt" IS NULL LIMIT 1',
-        userId, schoolId,
-      );
-      if (!employee.length) throw new Error("EMPLOYEE_NOT_FOUND");
+      await assertEligibleEmployeeInTx(tx, schoolId, userId);
 
       const history = await tx.$queryRawUnsafe<RawRow[]>(
         'SELECT "id", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "userId" = $2 ORDER BY "effectiveFrom" DESC FOR UPDATE',
@@ -199,6 +202,10 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
     });
     res.status(201).json({ success: true, data: { id: assignmentId } });
   } catch (error) {
+    if (error instanceof EmployeeEligibilityError) {
+      res.status(error.statusCode).json({ success: false, error: error.message, code: error.code });
+      return;
+    }
     const message = error instanceof Error ? error.message : "";
     if (message === "EMPLOYEE_NOT_FOUND") {
       res.status(404).json({ success: false, error: "Employee does not exist in this school." });
@@ -286,11 +293,7 @@ router.post("/absences", authenticate, payrollEditor, async (req: AuthRequest, r
   }
   try {
     await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
-      const employee = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id" FROM "users" WHERE "id" = $1 AND "schoolId" = $2 AND "isActive" = TRUE AND "deletedAt" IS NULL LIMIT 1',
-        userId, schoolId,
-      );
-      if (!employee.length) throw new Error("EMPLOYEE_NOT_FOUND");
+      await assertEligibleEmployeeInTx(tx, schoolId, userId);
       await tx.$executeRawUnsafe(
         'INSERT INTO "payroll_absences" ("id", "schoolId", "userId", "date", "units", "isPaid", "notes", "createdById", "source", "leaveRequestId", "createdAt") VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, \'MANUAL\', NULL, NOW()) ON CONFLICT ("schoolId", "userId", "date") DO UPDATE SET "units" = EXCLUDED."units", "isPaid" = EXCLUDED."isPaid", "notes" = EXCLUDED."notes", "createdById" = EXCLUDED."createdById", "source" = \'MANUAL\', "leaveRequestId" = NULL',
         randomUUID(), schoolId, userId, date, roundMoney(units), Boolean(req.body?.isPaid), req.body?.notes ? String(req.body.notes).slice(0, 500) : null, req.user!.id,
@@ -299,6 +302,10 @@ router.post("/absences", authenticate, payrollEditor, async (req: AuthRequest, r
     });
     res.status(200).json({ success: true });
   } catch (error) {
+    if (error instanceof EmployeeEligibilityError) {
+      res.status(error.statusCode).json({ success: false, error: error.message, code: error.code });
+      return;
+    }
     if (error instanceof Error && error.message === "EMPLOYEE_NOT_FOUND") {
       res.status(404).json({ success: false, error: "Employee does not exist in this school." });
       return;
@@ -590,9 +597,10 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
       );
       if (existing.length) throw new Error("PAYROLL_RUN_EXISTS");
 
+      const eligibleRoles = [...ELIGIBLE_EMPLOYEE_ROLES];
       const assignments = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT a."id", a."userId", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."calendarCode", a."statutoryProfile", u."name" AS "employeeName", u."employeeId" AS "employeeId", u.role::text AS "employeeRole" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 AND a."status" = \'ACTIVE\' AND u."isActive" = TRUE AND u."deletedAt" IS NULL AND a."effectiveFrom" <= $3::date AND (a."effectiveTo" IS NULL OR a."effectiveTo" >= $2::date) ORDER BY a."userId", a."effectiveFrom"',
-        schoolId, periodStart, periodEnd,
+        'SELECT a."id", a."userId", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."calendarCode", a."statutoryProfile", u."name" AS "employeeName", u."employeeId" AS "employeeId", u.role::text AS "employeeRole" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 AND a."status" = \'ACTIVE\' AND u."isActive" = TRUE AND u."deletedAt" IS NULL AND u.role::text = ANY($4::text[]) AND a."effectiveFrom" <= $3::date AND (a."effectiveTo" IS NULL OR a."effectiveTo" >= $2::date) ORDER BY a."userId", a."effectiveFrom"',
+        schoolId, periodStart, periodEnd, eligibleRoles,
       );
       if (!assignments.length) throw new Error("NO_SALARY_ASSIGNMENTS");
 
