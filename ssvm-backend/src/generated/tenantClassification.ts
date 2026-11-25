@@ -2223,9 +2223,81 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "EmployeeAttendance": {
+    "model": "EmployeeAttendance",
+    "table": "employee_attendance",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "EmployeeBankAccount": {
     "model": "EmployeeBankAccount",
     "table": "employee_bank_accounts",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "EmployeeLeaveBalance": {
+    "model": "EmployeeLeaveBalance",
+    "table": "employee_leave_balances",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "EmployeeLeaveRequest": {
+    "model": "EmployeeLeaveRequest",
+    "table": "employee_leave_requests",
     "migrationCoverage": "PRESENT",
     "classification": "direct",
     "schoolIdField": "schoolId",
@@ -6897,6 +6969,27 @@ export const TENANT_CLASSIFICATION = {
         "referencedFields": []
       },
       {
+        "relation": "employeeAttendance",
+        "relatedModel": "EmployeeAttendance",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "employeeLeaveRequests",
+        "relatedModel": "EmployeeLeaveRequest",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "employeeLeaveBalances",
+        "relatedModel": "EmployeeLeaveBalance",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
         "relation": "scholarships",
         "relatedModel": "Scholarship",
         "cardinality": "many",
@@ -10127,7 +10220,10 @@ export const TENANT_MODEL_NAMES = [
   "DocumentRepository",
   "DocumentVersion",
   "DomainEvent",
+  "EmployeeAttendance",
   "EmployeeBankAccount",
+  "EmployeeLeaveBalance",
+  "EmployeeLeaveRequest",
   "Event",
   "Exam",
   "ExamSubject",
@@ -10331,7 +10427,10 @@ export const TENANT_RLS_MODELS = [
   "DocumentRepository",
   "DocumentVersion",
   "DomainEvent",
+  "EmployeeAttendance",
   "EmployeeBankAccount",
+  "EmployeeLeaveBalance",
+  "EmployeeLeaveRequest",
   "Event",
   "Exam",
   "ExamSubject",
@@ -10535,7 +10634,10 @@ export const TENANT_RLS_TABLES = [
   "document_repository",
   "DocumentVersion",
   "DomainEvent",
+  "employee_attendance",
   "employee_bank_accounts",
+  "employee_leave_balances",
+  "employee_leave_requests",
   "events",
   "exams",
   "exam_subjects",

@@ -4,11 +4,13 @@ import logger from "../lib/logger";
 import { AuthRequest, authenticate, requireHRAdmin, requireRole, requireTeacherOrAdmin } from "../middleware/auth";
 import { parsePaginationParams, paginatedQuery } from "../lib/paginate";
 import payrollRoutes from "./payroll";
+import staffAttendanceRoutes from "./staff-attendance";
 
 const router = Router();
 
 // New employee-wide payroll engine; the old fixed-salary mock generator is retired.
 router.use("/payroll", payrollRoutes);
+router.use("/staff-attendance", staffAttendanceRoutes);
 
 // Legacy teacher payslips remain read-only for records created before the new payroll engine.
 router.get("/salaries/:id/payslip", authenticate, requireRole("ERP_ADMIN", "HR", "ACCOUNTANT", "TEACHER"), async (req: AuthRequest, res: Response) => {

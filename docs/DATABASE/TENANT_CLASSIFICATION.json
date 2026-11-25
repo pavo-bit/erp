@@ -1,11 +1,11 @@
 {
   "schema": "ssvm-backend/prisma/schema.prisma",
   "generatedBy": "ssvm-backend/scripts/generate-tenant-classification.cjs",
-  "modelCount": 233,
-  "directCount": 152,
+  "modelCount": 236,
+  "directCount": 155,
   "indirectCount": 50,
   "globalCount": 31,
-  "tenantModelsWithMigrations": 202,
+  "tenantModelsWithMigrations": 205,
   "tenantModelsMissingMigrations": 0,
   "verification": "UNVERIFIED",
   "score": 0,
@@ -2234,8 +2234,80 @@
       "score": 0
     },
     {
+      "model": "EmployeeAttendance",
+      "table": "employee_attendance",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
       "model": "EmployeeBankAccount",
       "table": "employee_bank_accounts",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "EmployeeLeaveBalance",
+      "table": "employee_leave_balances",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "EmployeeLeaveRequest",
+      "table": "employee_leave_requests",
       "migrationCoverage": "PRESENT",
       "classification": "direct",
       "schoolIdField": "schoolId",
@@ -6902,6 +6974,27 @@
         {
           "relation": "employeeBankAccounts",
           "relatedModel": "EmployeeBankAccount",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "employeeAttendance",
+          "relatedModel": "EmployeeAttendance",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "employeeLeaveRequests",
+          "relatedModel": "EmployeeLeaveRequest",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "employeeLeaveBalances",
+          "relatedModel": "EmployeeLeaveBalance",
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []

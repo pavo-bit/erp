@@ -25,6 +25,7 @@ import {
 } from "../lib/employee-eligibility";
 import catalogueBulkRoutes from "./payroll-catalogue-bulk";
 import exportRoutes from "./payroll-exports";
+import { syncStaffAttendanceToPayroll } from "./staff-attendance";
 
 const router = Router();
 router.use("/", catalogueBulkRoutes);
@@ -717,6 +718,28 @@ router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, as
   } catch (error) {
     logger.error({ err: error }, "Sync teacher attendance into payroll failed");
     res.status(500).json({ success: false, error: "Unable to sync teacher attendance" });
+  }
+});
+
+router.post("/absences/sync-staff-attendance", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const period = payrollPeriod(req);
+  if (!period) {
+    res.status(400).json({ success: false, error: "Provide a valid payroll month and year." });
+    return;
+  }
+  try {
+    const result = await runWithTenantDatabaseTransaction(schoolId, (tx) =>
+      syncStaffAttendanceToPayroll(tx, schoolId, period.month, period.year, req.user!.id),
+    );
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof Error && error.message === "PAYROLL_RUN_LOCKED") {
+      return void res.status(409).json({ success: false, error: "Cannot modify absences for a locked or paid payroll month." });
+    }
+    logger.error({ err: error }, "Sync staff attendance into payroll failed");
+    res.status(500).json({ success: false, error: "Unable to sync staff attendance" });
   }
 });
 

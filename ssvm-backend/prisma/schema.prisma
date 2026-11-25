@@ -128,6 +128,9 @@ model School {
   salaryComponentCatalogue  SalaryComponentCatalogue[]
   salaryBulkImports         SalaryBulkImport[]
   employeeBankAccounts      EmployeeBankAccount[]
+  employeeAttendance        EmployeeAttendance[]
+  employeeLeaveRequests     EmployeeLeaveRequest[]
+  employeeLeaveBalances     EmployeeLeaveBalance[]
   scholarships                                                          Scholarship[]
   archive                                                               SchoolArchive?
   schoolFeatures                                                        SchoolFeature[]
@@ -1351,6 +1354,66 @@ model EmployeeBankAccount {
   @@unique([schoolId, userId])
   @@index([schoolId])
   @@map("employee_bank_accounts")
+}
+
+model EmployeeAttendance {
+  id             String    @id @default(cuid())
+  schoolId       String
+  userId         String
+  date           DateTime  @db.Date
+  status         String
+  checkInAt      DateTime?
+  checkOutAt     DateTime?
+  units          Decimal   @default(1) @db.Decimal(10, 2)
+  remarks        String?
+  source         String    @default("MANUAL")
+  leaveRequestId String?
+  recordedById   String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  school         School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId, date])
+  @@index([schoolId, date])
+  @@map("employee_attendance")
+}
+
+model EmployeeLeaveRequest {
+  id              String    @id @default(cuid())
+  schoolId        String
+  userId          String
+  leaveType       String
+  isPaid          Boolean   @default(true)
+  startDate       DateTime  @db.Date
+  endDate         DateTime  @db.Date
+  totalDays       Decimal   @db.Decimal(10, 2)
+  reason          String
+  status          String    @default("PENDING")
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  school          School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, userId, status])
+  @@map("employee_leave_requests")
+}
+
+model EmployeeLeaveBalance {
+  id        String   @id @default(cuid())
+  schoolId  String
+  userId    String
+  year      Int
+  leaveType String
+  allocated Decimal  @db.Decimal(10, 2)
+  used      Decimal  @default(0) @db.Decimal(10, 2)
+  updatedAt DateTime @updatedAt
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId, year, leaveType])
+  @@index([schoolId, userId])
+  @@map("employee_leave_balances")
 }
 
 model Salary {
