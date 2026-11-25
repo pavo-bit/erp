@@ -158,7 +158,15 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     href: "/admin/hr",
     moduleCode: "HR_PAYROLL",
     children: [
-      { icon: "💼", label: "Payroll & Staff Salary", href: "/admin/hr", moduleCode: "HR_PAYROLL" },
+      { icon: "📊", label: "Payroll Overview", href: "/admin/hr", moduleCode: "HR_PAYROLL" },
+      { icon: "👥", label: "Employee Directory", href: "/admin/hr/employees", moduleCode: "HR_PAYROLL" },
+      { icon: "🧱", label: "Salary Structures", href: "/admin/hr/structures", moduleCode: "HR_PAYROLL" },
+      { icon: "📥", label: "Bulk Salary Import", href: "/admin/hr/bulk-import", moduleCode: "HR_PAYROLL" },
+      { icon: "🕒", label: "Staff Attendance", href: "/admin/hr/attendance", moduleCode: "HR_PAYROLL" },
+      { icon: "🗓️", label: "Leave Management", href: "/admin/hr/leaves", moduleCode: "HR_PAYROLL" },
+      { icon: "✅", label: "Approval Inbox", href: "/admin/hr/approvals", moduleCode: "HR_PAYROLL" },
+      { icon: "💵", label: "Payroll Runs", href: "/admin/hr/runs", moduleCode: "HR_PAYROLL" },
+      { icon: "📄", label: "Payslips & Exports", href: "/admin/hr/payslips", moduleCode: "HR_PAYROLL" },
     ],
   },
 
