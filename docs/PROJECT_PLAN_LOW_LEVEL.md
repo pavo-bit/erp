@@ -291,4 +291,5 @@ Do not mark a task VERIFIED until its required evidence exists.
 ## 10. Work package PAY — Payroll Hardening & Completion (B0–B8)
 
 - **B0–B7 Implemented:** Centralized employee eligibility (`employee-eligibility.ts`), assignment maker-checker (`20261125130000`), component wage classification & statutory history (`20261125140000`), Decimal half-up arithmetic, acceptance test matrix (`payroll-*.test.ts`), component catalogue & CSV/XLSX bulk import (`20261125150000`), PDF payslips & finance-only bank export (`20261125160000`), and unified staff attendance & leave (`20261125170000`).
+- **B9 Operational Completion Implemented:** 13 granular `PAYROLL_*`/`STAFF_*` capabilities with MFA + single-admin second-approver governance (`20261125180000`), AES-256-GCM bank account encryption & maker-checker approval (`20261125190000`), deterministic PDFKit payslips with Prometheus/SHFI failure telemetry, scheduled future salary activation (`maintenanceWorker.ts`), 10-screen `erp-admin/src/app/admin/hr/` UI, and Playwright E2E coverage.
 - **Compliance Gate:** Live PF/ESI/PT statutory deductions remain disabled by default until school finance/compliance approval is recorded.

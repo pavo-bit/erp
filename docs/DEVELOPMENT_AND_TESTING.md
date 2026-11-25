@@ -79,9 +79,9 @@ npm --prefix ssvm-backend run test:rls
 ```bash
 npm --prefix ssvm-backend test
 ```
-- **API Suites (`src/tests/api/`):** Academic promotions, timetable collisions, fee collections, Razorpay webhooks, library copies, transport telemetry, SHFI incident persistence, and payroll acceptance suites (`payroll-assignment-security.test.ts`, `payroll-assignment-approval.test.ts`, `payroll-lifecycle.test.ts`, `payroll-ledger-integrity.test.ts`, `payroll-payslip-isolation.test.ts`, `payroll-bulk-catalogue.test.ts`, `payroll-export.test.ts`, `payroll-staff-attendance.test.ts`).
+- **API Suites (`src/tests/api/`):** Academic promotions, timetable collisions, fee collections, Razorpay webhooks, library copies, transport telemetry, SHFI incident persistence, and payroll acceptance suites (`payroll-assignment-security.test.ts`, `payroll-assignment-approval.test.ts`, `payroll-lifecycle.test.ts`, `payroll-ledger-integrity.test.ts`, `payroll-payslip-isolation.test.ts`, `payroll-bulk-catalogue.test.ts`, `payroll-export.test.ts`, `payroll-staff-attendance.test.ts`, `payroll-governance.test.ts`, `payroll-scheduled-activation.test.ts`).
 - **Security Suites (`src/tests/security/`):** Route boundaries, CSRF token validation, cross-origin refresh protection, role scoping, and tenant isolation.
-- **Unit Suites (`src/tests/unit/`):** Gradebook GPA, fine calculation, money invariants, circuit breakers, RBAC permissions, and payroll calculator/Decimal/classification (`payroll-calculator.test.ts`, `payroll-money.test.ts`, `payroll-wage-classification.test.ts`).
+- **Unit Suites (`src/tests/unit/`):** Gradebook GPA, fine calculation, money invariants, circuit breakers, RBAC permissions, bank encryption (`bank-crypto.test.ts`), PDFKit payslips (`payslip-pdf.service.test.ts`), and payroll calculator/Decimal/classification (`payroll-calculator.test.ts`, `payroll-money.test.ts`, `payroll-wage-classification.test.ts`).
 - **PostgreSQL RLS Suites (`src/tests/db/`):** Tenant isolation (`tenant-rls.test.ts`), payroll restricted-role RLS (`payroll-rls.test.ts`), role privileges, ledger integrity, and receipt uniqueness.
 - **Architecture & System Suites (`src/tests/` - 6 files):** Session management, full-text search RLS, health checks, and thread messaging.
 

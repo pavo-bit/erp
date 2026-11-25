@@ -78,6 +78,7 @@ Standard Chart of Accounts:
    - $\text{Credit: } \text{Employee Deductions Payable}$ (When statutory/other deductions > 0)
    - $\text{Debit/Credit: } \text{Employer Contribution Expense / Liability}$ (When employer statutory contributions > 0)
    - All payroll arithmetic uses `Prisma.Decimal` with `ROUND_HALF_UP`, versioned statutory history (`payroll_statutory_setting_history`), and immutable `statutorySnapshot` on `payroll_runs`.
+   - Future-dated `APPROVED` salary assignments are activated idempotently on or after `effectiveFrom` by `activateDueSalaryAssignments()` (`salary-activation.service.ts`), superseding prior `ACTIVE` records inside a tenant-scoped transaction.
 
 ### 3.3 Cash Desk Receipt Sequencing & Concurrency
 To guarantee strictly increasing, duplicate-free receipt numbers under high concurrent cashier activity:
