@@ -173,6 +173,11 @@ export default function HRPage() {
     setMessage("Teacher ABSENT attendance synced: " + result.synced + " LOP entries; " + result.skippedNonWorking + " entries fell on non-working or unconfigured calendar days.");
   });
 
+  const syncStaffAttendance = () => perform(async () => {
+    const result = await apiCall("/api/v1/hr/payroll/absences/sync-staff-attendance", "POST", { month, year }) as { synced: number; paid: number; unpaid: number; skippedNonWorking: number };
+    setMessage("Staff attendance synced: " + result.synced + " entries (" + result.paid + " paid leave, " + result.unpaid + " unpaid/LOP); " + result.skippedNonWorking + " non-working days skipped.");
+  });
+
   const saveManualAbsence = () => perform(async () => {
     if (!absenceUserId) throw new Error("Select an employee for the absence adjustment.");
     await apiCall("/api/v1/hr/payroll/absences", "POST", { userId: absenceUserId, date: absenceDate, units: Number(absenceUnits), isPaid: absencePaid, notes: "Manual payroll absence/leave adjustment" });
@@ -231,7 +236,7 @@ export default function HRPage() {
               <label className="text-sm font-medium">Year<input type="number" value={year} onChange={(event)=>setYear(Number(event.target.value))} className="mt-1 block w-28 rounded-lg border border-slate-300 px-3 py-2" /></label>
               <button type="button" disabled={busy} onClick={() => void generateRun()} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Plus className="mr-1 inline h-4 w-4" />Generate draft</button>
             </div>
-            <p className="mb-4 text-xs text-slate-500">A draft uses salary history, configured calendar units, synced teacher attendance, classified approved leave, manual non-teaching absences and enabled statutory rules. Calendar days must be configured before payroll generation.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void syncAttendance()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync teacher attendance</button><button type="button" disabled={busy} onClick={()=>void syncLeave()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync approved teacher leave</button></div>
+            <p className="mb-4 text-xs text-slate-500">A draft uses salary history, configured calendar units, synced teacher &amp; staff attendance, classified approved leave, manual non-teaching absences and enabled statutory rules. Calendar days must be configured before payroll generation.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void syncAttendance()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync teacher attendance</button><button type="button" disabled={busy} onClick={()=>void syncStaffAttendance()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync staff attendance</button><button type="button" disabled={busy} onClick={()=>void syncLeave()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync approved teacher leave</button></div>
           </section>
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold text-slate-900">Monthly payroll history</h2></div>
@@ -251,7 +256,7 @@ export default function HRPage() {
             </table></div>}
           </section>
           {selectedRun&&<section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><h2 className="font-bold">Payroll register</h2><a href={"/api/v1/hr/payroll/register/"+selectedRun+".csv"} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700"><FileSpreadsheet className="h-4 w-4" />Export CSV</a></div>
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><h2 className="font-bold">Payroll register</h2><div className="flex items-center gap-4"><a href={"/api/v1/hr/payroll/register/"+selectedRun+".csv"} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700"><FileSpreadsheet className="h-4 w-4" />Export CSV</a><a href={"/api/v1/hr/payroll/runs/"+selectedRun+"/bank-export"} className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700"><FileSpreadsheet className="h-4 w-4" />Bank Export</a></div></div>
             <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>{["Employee","Employee ID","Basic","Gross","Statutory","Other","LOP units","Net"].map((v)=><th key={v} className="px-3 py-3">{v}</th>)}</tr></thead>
               <tbody>{items.map((item)=><tr key={item.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{item.employeeNameSnapshot}</td><td className="px-3 py-3">{item.employeeIdSnapshot||"—"}</td><td className="px-3 py-3">{money(item.basicPay)}</td><td className="px-3 py-3">{money(item.grossEarnings)}</td><td className="px-3 py-3">{money(item.statutoryDeductions)}</td><td className="px-3 py-3">{money(item.otherDeductions)}</td><td className="px-3 py-3">{Number(item.unpaidUnits).toFixed(2)}</td><td className="px-3 py-3 font-bold">{money(item.netPay)}</td></tr>)}</tbody>
             </table></div>

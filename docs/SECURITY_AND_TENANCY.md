@@ -109,8 +109,9 @@ All 428 endpoints are grouped into five distinct security tiers:
 ## 6. Audit Logging & Compliance
 
 1. **Security Event Logging:** Failed login attempts, password changes, 2FA resets, and permission denials are written to `auth_events` and `audit_events`.
-2. **Financial Mutation Audits:** Invoice cancellations, fee discounts, manual fine waivers, and ledger adjustments record `createdById` and immutable audit logs.
-3. **Verified Evidence:**
+2. **Financial Mutation Audits:** Invoice cancellations, fee discounts, manual fine waivers, salary assignment approvals/rejections, bank detail updates, bank-transfer exports, and ledger adjustments record `createdById` and immutable audit logs.
+3. **Payroll Tenancy & Isolation:** All payroll, bank-account (`employee_bank_accounts`), component catalogue, bulk import, and staff attendance/leave tables enforce `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` via `current_tenant_id()`. Employee bank account numbers are masked (`********XXXX`) in normal views and excluded from ordinary user APIs.
+4. **Verified Evidence:**
    - **PostgreSQL RLS Suites:** 217/217 real PostgreSQL 16 tests passing (`npm run test:rls`).
    - **Route Boundaries Suite:** 10/10 security test files passing (`vitest run src/tests/security/`).
 

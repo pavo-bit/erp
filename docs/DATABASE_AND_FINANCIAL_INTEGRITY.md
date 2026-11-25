@@ -75,6 +75,9 @@ Standard Chart of Accounts:
 4. **Monthly Staff Payroll Disbursement:**
    - $\text{Debit: } 5010\text{-SAL}$ (Gross Salary Expense)
    - $\text{Credit: } 1010\text{-BANK}$ (Net Disbursed via Bank)
+   - $\text{Credit: } \text{Employee Deductions Payable}$ (When statutory/other deductions > 0)
+   - $\text{Debit/Credit: } \text{Employer Contribution Expense / Liability}$ (When employer statutory contributions > 0)
+   - All payroll arithmetic uses `Prisma.Decimal` with `ROUND_HALF_UP`, versioned statutory history (`payroll_statutory_setting_history`), and immutable `statutorySnapshot` on `payroll_runs`.
 
 ### 3.3 Cash Desk Receipt Sequencing & Concurrency
 To guarantee strictly increasing, duplicate-free receipt numbers under high concurrent cashier activity:

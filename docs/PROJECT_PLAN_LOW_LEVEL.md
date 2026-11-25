@@ -287,3 +287,8 @@ Keep exactly the canonical files listed in [docs/README.md](README.md). Update [
 For each task, record task ID, starting/final SHA, files changed, migration identifiers, exact commands and exit codes, test counts (passed/failed/skipped/blocked), CI run URL, outstanding risk and next dependency.
 
 Do not mark a task VERIFIED until its required evidence exists.
+
+## 10. Work package PAY — Payroll Hardening & Completion (B0–B8)
+
+- **B0–B7 Implemented:** Centralized employee eligibility (`employee-eligibility.ts`), assignment maker-checker (`20261125130000`), component wage classification & statutory history (`20261125140000`), Decimal half-up arithmetic, acceptance test matrix (`payroll-*.test.ts`), component catalogue & CSV/XLSX bulk import (`20261125150000`), PDF payslips & finance-only bank export (`20261125160000`), and unified staff attendance & leave (`20261125170000`).
+- **Compliance Gate:** Live PF/ESI/PT statutory deductions remain disabled by default until school finance/compliance approval is recorded.

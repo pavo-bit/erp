@@ -54,8 +54,8 @@ const directCount = classificationData.directCount || 0;
 const indirectCount = classificationData.indirectCount || 0;
 const globalCount = classificationData.globalCount || 0;
 
-const EXPECTED_MODELS = 229;
-const EXPECTED_DIRECT = 148;
+const EXPECTED_MODELS = 236;
+const EXPECTED_DIRECT = 155;
 const EXPECTED_INDIRECT = 50;
 const EXPECTED_GLOBAL = 31;
 
@@ -399,7 +399,7 @@ md += `It captures the complete Prisma schema multi-tenancy classification and t
 md += `### System Metric Overview\n\n`;
 md += `| Dimension | Baseline Count | Target / Enforcement Invariant |\n`;
 md += `|---|:---:|---|\n`;
-md += `| **Total Prisma Models** | **${modelCount}** | Exactly 229 classified database models |\n`;
+md += `| **Total Prisma Models** | **${modelCount}** | Exactly 236 classified database models |\n`;
 md += `| — Direct Tenant Models (\`schoolId\`) | **${directCount}** | Fail-closed tenant RLS isolation with direct \`schoolId\` |\n`;
 md += `| — Indirect Tenant Models | **${indirectCount}** | Inherited tenant RLS via parent foreign keys |\n`;
 md += `| — Global System Models | **${globalCount}** | Multi-tenant SaaS platform & super-admin models |\n`;
@@ -413,7 +413,7 @@ md += `| — Tier 5: Internal Diagnostics | **${uniqueRoutes.filter(r => r.tier.
 md += `---\n\n`;
 
 md += `## 2. Prisma Datamodel & Multi-Tenancy Classification\n\n`;
-md += `All 229 Prisma database models are partitioned under Row-Level Security invariants according to \`docs/DATABASE/TENANT_CLASSIFICATION.json\`:\n\n`;
+md += `All 236 Prisma database models are partitioned under Row-Level Security invariants according to \`docs/DATABASE/TENANT_CLASSIFICATION.json\`:\n\n`;
 
 md += `| Category | Count | Tenant Key / Relation Invariant | RLS Enforcement Mechanism |\n`;
 md += `|---|:---:|---|---|\n`;
@@ -482,7 +482,7 @@ kpiMd += `| Dimension | Measured Value | Baseline / Invariant Target | Status |\
 kpiMd += `| :--- | :---: | :---: | :---: |\n`;
 kpiMd += `| **Backend Route Declarations** | **${uniqueRoutes.length} routes** | Exactly 628 registered HTTP routes | \`STABLE\` |\n`;
 kpiMd += `| **Duplicate Route Collisions** | **${duplicateRoutes.length}** | Exactly 0 duplicate endpoint declarations | \`${duplicateRoutes.length === 0 ? "PASS" : "FAIL"}\` |\n`;
-kpiMd += `| **Multi-Tenancy Prisma Models** | **${modelCount} models** | Exactly 229 classified database models | \`PASS\` |\n`;
+kpiMd += `| **Multi-Tenancy Prisma Models** | **${modelCount} models** | Exactly 236 classified database models | \`PASS\` |\n`;
 kpiMd += `| — Direct Tenant Models (\`schoolId\`) | **${directCount}** | Direct \`schoolId\` foreign key with fail-closed RLS | \`PASS\` |\n`;
 kpiMd += `| — Indirect Tenant Models | **${indirectCount}** | Parent tenant relation under RLS | \`PASS\` |\n`;
 kpiMd += `| — Global System Models | **${globalCount}** | Super-admin SaaS governance models | \`PASS\` |\n`;
