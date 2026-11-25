@@ -5,6 +5,16 @@ import logger from "../lib/logger";
 
 const router = Router();
 
+async function findGuardianStudentIds(userId: string, schoolId?: string): Promise<string[]> {
+  const guardian = await prisma.guardian.findFirst({ where: { userId, schoolId }, select: { id: true } });
+  if (!guardian) return [];
+  const [directStudents, linkedStudents] = await Promise.all([
+    prisma.student.findMany({ where: { schoolId, guardianId: guardian.id }, select: { id: true } }),
+    prisma.studentGuardian.findMany({ where: { schoolId, guardianId: guardian.id }, select: { studentId: true } }),
+  ]);
+  return [...new Set([...directStudents.map((student) => student.id), ...linkedStudents.map((link) => link.studentId)])];
+}
+
 // Middleware: All guardian endpoints require auth
 router.use(authenticate);
 
@@ -22,15 +32,18 @@ router.get("/me/students", async (req: AuthRequest, res: Response) => {
       where: { userId, schoolId }
     });
 
-    if (!guardian) {
-      return res.status(404).json({ success: false, error: "Guardian profile not found" });
-    }
+    if (!guardian) return res.json({ success: true, data: [] });
 
     const students = await prisma.student.findMany({
-      where: { guardianId: guardian.id, schoolId },
-      include: {
-        sectionRef: { include: { class: true } }
-      }
+      where: {
+        schoolId,
+        OR: [
+          { guardianId: guardian.id },
+          { guardians: { some: { guardianId: guardian.id, schoolId } } },
+        ],
+      },
+      include: { sectionRef: { include: { class: true } } },
+      orderBy: { name: "asc" },
     });
 
     res.json({ success: true, data: students });
@@ -53,13 +66,13 @@ router.get("/me/fees", async (req: AuthRequest, res: Response) => {
       where: { userId, schoolId }
     });
 
-    if (!guardian) {
-      return res.status(404).json({ success: false, error: "Guardian profile not found" });
-    }
+    if (!guardian) return res.json({ success: true, data: [] });
+    const studentIds = await findGuardianStudentIds(userId, schoolId);
+    if (studentIds.length === 0) return res.json({ success: true, data: [] });
 
     const invoices = await prisma.invoice.findMany({
       where: {
-        student: { guardianId: guardian.id },
+        studentId: { in: studentIds },
         schoolId,
         deletedAt: null,
         isVoided: false,

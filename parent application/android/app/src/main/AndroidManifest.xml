@@ -9,7 +9,7 @@
         android:label="SSVM Parent"
         android:name="${applicationName}"
         android:icon="@drawable/ic_parent_launcher"
-        android:usesCleartextTraffic="true">
+        android:allowBackup="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -123,3 +123,13 @@ A page, model or API route alone does not certify end-to-end completion. See [PR
 ---
 
 Current implementation state and commit-specific verification are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+## Live school module entitlement enforcement
+
+Super Admin module changes are committed to `SchoolFeature`; the Redis entitlement cache is invalidated after the tenant transaction commits. ERP Admin refreshes the entitlement catalogue every five seconds and checks both sidebar visibility and the current page. Authenticated school API requests are also resolved through a central route-to-module map and receive HTTP 403 `MODULE_DISABLED` when the controlling entitlement is off. A five-second Redis TTL is a fallback if Redis invalidation is unavailable.
+
+Core Academics and Finance remain immutable core modules. Biometric attendance uses a more-specific prefix than ordinary attendance, so disabling biometric hardware does not disable normal parent attendance access.
+
+## Demo school chain
+
+Super Admin can provision three isolated demo tenants through `POST /api/v1/schools/demo-chain` only when `NODE_ENV` is not production, `ALLOW_DEMO_SEED=true`, and `DEMO_PARENT_PASSWORD` is a demo-only password of at least 16 characters. The tenants are grouped under `DEMO_CHAIN:SSVM_DEMO_NETWORK`, use reserved `SSVM-DEMO-CHAIN-0X` codes and include synthetic parent accounts, students, teachers, attendance, invoices and a published demo notice. Demo parent mobile numbers are ten digits, and each school has a dedicated `demo.erpadmin.0X@ssvm-demo.invalid` ERP Admin account. Parent and ERP Admin passwords are read from separate environment variables and never returned by the endpoint. Monitoring reads actual school counts and entitlements, not fabricated uptime or latency. Demo records must never be copied into production tenants.

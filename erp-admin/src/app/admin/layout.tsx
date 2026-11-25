@@ -100,12 +100,13 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     icon: "👥",
     label: "Admissions & Students",
     href: "/admin/admissions",
+    moduleCode: "ACADEMICS",
     children: [
-      { icon: "📋", label: "Admissions CRM", href: "/admin/admissions" },
-      { icon: "👨‍🎓", label: "Student Directory", href: "/admin/students" },
-      { icon: "📥", label: "Import Students", href: "/admin/students/import" },
-      { icon: "👨‍👩‍👧", label: "Guardians & Family", href: "/admin/students/guardians" },
-      { icon: "📑", label: "Document Verification", href: "/admin/documents" },
+      { icon: "📋", label: "Admissions CRM", href: "/admin/admissions", moduleCode: "ACADEMICS" },
+      { icon: "👨‍🎓", label: "Student Directory", href: "/admin/students", moduleCode: "ACADEMICS" },
+      { icon: "📥", label: "Import Students", href: "/admin/students/import", moduleCode: "ACADEMICS" },
+      { icon: "👨‍👩‍👧", label: "Guardians & Family", href: "/admin/students/guardians", moduleCode: "ACADEMICS" },
+      { icon: "📑", label: "Document Verification", href: "/admin/documents", moduleCode: "ACADEMICS" },
     ],
   },
 
@@ -114,12 +115,13 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     icon: "🎓",
     label: "Academics",
     href: "/admin/teachers",
+    moduleCode: "ACADEMICS",
     children: [
-      { icon: "👨‍🏫", label: "Teachers & Staff", href: "/admin/teachers" },
-      { icon: "📥", label: "Import Staff", href: "/admin/teachers/import" },
-      { icon: "🏷️", label: "Classes & Sections", href: "/admin/institution/classes" },
-      { icon: "📖", label: "Subjects & Curriculum", href: "/admin/institution/curriculum" },
-      { icon: "⏱️", label: "Timetable Management", href: "/admin/timetable" },
+      { icon: "👨‍🏫", label: "Teachers & Staff", href: "/admin/teachers", moduleCode: "ACADEMICS" },
+      { icon: "📥", label: "Import Staff", href: "/admin/teachers/import", moduleCode: "ACADEMICS" },
+      { icon: "🏷️", label: "Classes & Sections", href: "/admin/institution/classes", moduleCode: "ACADEMICS" },
+      { icon: "📖", label: "Subjects & Curriculum", href: "/admin/institution/curriculum", moduleCode: "ACADEMICS" },
+      { icon: "⏱️", label: "Timetable Management", href: "/admin/timetable", moduleCode: "ACADEMICS" },
     ],
   },
 
@@ -211,16 +213,18 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     icon: "🛎️",
     label: "Reception",
     href: "/admin/reception",
+    moduleCode: "ACADEMICS",
     children: [
-      { icon: "🛎️", label: "Reception & Visitors", href: "/admin/reception" },
+      { icon: "🛎️", label: "Reception & Visitors", href: "/admin/reception", moduleCode: "ACADEMICS" },
     ],
   },
   {
     icon: "⚖️",
     label: "Discipline & Conduct",
     href: "/admin/discipline",
+    moduleCode: "ACADEMICS",
     children: [
-      { icon: "⚖️", label: "Discipline & Conduct", href: "/admin/discipline" },
+      { icon: "⚖️", label: "Discipline & Conduct", href: "/admin/discipline", moduleCode: "ACADEMICS" },
     ],
   },
 
@@ -240,8 +244,9 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     icon: "📈",
     label: "Reports",
     href: "/admin/analytics",
+    moduleCode: "ACADEMICS",
     children: [
-      { icon: "📊", label: "Institutional Reports", href: "/admin/analytics" },
+      { icon: "📊", label: "Institutional Reports", href: "/admin/analytics", moduleCode: "ACADEMICS" },
     ],
   },
 
@@ -282,6 +287,26 @@ function staffModuleForPath(path: string): string | null {
   return null;
 }
 
+function entitlementModuleForPath(path: string): string | null {
+  const value = path.toLowerCase();
+  if (value.startsWith("/admin/attendance")) return "BIOMETRIC_ATTENDANCE";
+  if (value.startsWith("/admin/admissions") || value.startsWith("/admin/students") ||
+      value.startsWith("/admin/documents") || value.startsWith("/admin/teachers") ||
+      value.startsWith("/admin/institution") || value.startsWith("/admin/timetable") ||
+      value.startsWith("/admin/reception") || value.startsWith("/admin/discipline") ||
+      value.startsWith("/admin/analytics")) return "ACADEMICS";
+  if (value.startsWith("/admin/exams") || value.startsWith("/admin/results") ||
+      value.startsWith("/admin/assignments")) return "EXAMS";
+  if (value.startsWith("/admin/fees") || value.startsWith("/finance/fee-collection")) return "FINANCE";
+  if (value.startsWith("/admin/transport")) return "TRANSPORT";
+  if (value.startsWith("/admin/hostel")) return "HOSTEL";
+  if (value.startsWith("/admin/library")) return "LIBRARY";
+  if (value.startsWith("/admin/assets")) return "INVENTORY";
+  if (value.startsWith("/admin/notifications") || value.startsWith("/admin/events") ||
+      value.startsWith("/admin/gallery")) return "COMMUNICATIONS";
+  return null;
+}
+
 function StaffAccessDenied() {
   return (
     <div className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-white p-8 text-center">
@@ -299,8 +324,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isErpAdmin = user?.role === "ERP_ADMIN";
   const assignedPermissions = user?.permissionGroup?.permissions ?? [];
   const currentModule = staffModuleForPath(pathname);
-  const isAllowedCurrentPage = isErpAdmin ||
-    (pathname.startsWith("/admin/users") ? isErpAdmin : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read")));
+  const requiredEntitlement = entitlementModuleForPath(pathname);
+  const isModuleEntitled = !requiredEntitlement ||
+    resolveModuleStatus(moduleData, requiredEntitlement).isEnabled;
+  const isStaffAuthorized = pathname.startsWith("/admin/users")
+    ? false
+    : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read"));
+  const isAllowedCurrentPage = isModuleEntitled && (isErpAdmin || isStaffAuthorized);
 
   const sidebarItems: SidebarItem[] = useMemo(() => {
     // 1. Top-Level Overview / Dashboard

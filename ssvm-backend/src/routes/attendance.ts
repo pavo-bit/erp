@@ -31,12 +31,16 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     if (req.user!.role === "PARENT") {
       const guardian = await prisma.guardian.findFirst({
         where: { userId: req.user!.id, schoolId: req.user!.schoolId || undefined },
-        include: { students: { select: { id: true } } },
+        include: {
+          students: { select: { id: true } },
+          studentGuardians: { select: { studentId: true } },
+        },
       });
-      if (!guardian) {
-        return res.status(403).json({ success: false, error: "Guardian profile not found" });
-      }
-      const linkedStudentIds = guardian.students.map((child) => child.id);
+      if (!guardian) return res.json({ success: true, data: [] });
+      const linkedStudentIds = [...new Set([
+        ...guardian.students.map((child) => child.id),
+        ...guardian.studentGuardians.map((link) => link.studentId),
+      ])];
       if (studentId && !linkedStudentIds.includes(studentId)) {
         return res.status(403).json({ success: false, error: "Access denied to this child" });
       }

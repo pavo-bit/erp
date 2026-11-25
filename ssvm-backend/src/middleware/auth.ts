@@ -9,6 +9,7 @@ import { setAuthenticatedSchoolContext } from "./school-context.middleware";
 import { getAuthPrisma } from "../lib/authPrisma";
 import { SupportSessionService } from "../services/support-session.service";
 import { canUseAssignedRole, hasStaffRequestPermission, permissionForRequest } from "../lib/role-permissions";
+import { ModuleRegistryService } from "../services/module-registry.service";
 
 // ═══════════════════════════════════════════
 // Types
@@ -540,7 +541,24 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       impersonated: req.user?.impersonated,
       originalUserId: req.user?.originalUserId,
     });
-    
+
+    // Central fail-closed gate for authenticated school API requests, including deep links.
+    const requiredModule = ModuleRegistryService.getModuleForRoute(req.originalUrl || req.path);
+    if (requiredModule && req.user?.schoolId) {
+      const enabled = await ModuleRegistryService.isModuleEnabled(req.user.schoolId, requiredModule);
+      if (!enabled) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "Module Disabled",
+          code: "MODULE_DISABLED",
+          module: requiredModule,
+          message: `The ${requiredModule} module is disabled for this school. Contact your platform administrator.`,
+        });
+        return;
+      }
+    }
+
     next();
   } catch (err) {
     logger.error({ err }, "Auth middleware DB error");

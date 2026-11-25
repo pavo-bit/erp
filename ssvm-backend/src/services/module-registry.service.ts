@@ -14,6 +14,7 @@ import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 import { getRedisClient, isRedisAvailable } from '../lib/redis';
 import { runWithSchoolContext } from '../middleware/school-context.middleware';
+import { runWithTenantDatabaseTransaction } from '../lib/prisma';
 
 export interface ModuleDefinition {
   id: string;
@@ -38,7 +39,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: true,
     isCore: true,
     dependencies: [],
-    routePrefixes: ['/api/v1/students', '/api/v1/classes', '/api/v1/academic', '/api/v1/timetable'],
+    routePrefixes: ['/api/v1/students', '/api/v1/classes', '/api/v1/academic', '/api/v1/timetable', '/api/v1/teachers', '/api/v1/admissions', '/api/v1/admissions/bulk', '/api/v1/admin/admissions/bulk', '/api/v1/guardians/me/students', '/api/v1/parent/children', '/api/v1/documents', '/api/v1/attendance', '/api/v1/reception', '/api/v1/discipline', '/api/v1/reports'],
     portalVisibility: ['ERP_ADMIN', 'TEACHER', 'PARENT', 'STUDENT'],
   },
   {
@@ -50,7 +51,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: true,
     isCore: true,
     dependencies: ['ACADEMICS'],
-    routePrefixes: ['/api/v1/finance', '/api/v1/invoices', '/api/v1/payments'],
+    routePrefixes: ['/api/v1/finance', '/api/v1/invoices', '/api/v1/payments', '/api/v1/guardians/me/fees', '/api/v1/admin/ledger', '/api/v1/admin/billing'],
     portalVisibility: ['ERP_ADMIN', 'PARENT', 'STUDENT'],
   },
   {
@@ -62,7 +63,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: true,
     isCore: false,
     dependencies: ['ACADEMICS'],
-    routePrefixes: ['/api/v1/exams', '/api/v1/results'],
+    routePrefixes: ['/api/v1/exams', '/api/v1/results', '/api/v1/assignments'],
     portalVisibility: ['ERP_ADMIN', 'TEACHER', 'PARENT', 'STUDENT'],
   },
   {
@@ -98,7 +99,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: false,
     isCore: false,
     dependencies: ['ACADEMICS'],
-    routePrefixes: ['/api/v1/admin/ancillary/hostel', '/api/v1/ancillary'],
+    routePrefixes: ['/api/v1/admin/ancillary/hostel', '/api/v1/ancillary/hostel'],
     portalVisibility: ['ERP_ADMIN', 'PARENT', 'STUDENT'],
   },
   {
@@ -122,7 +123,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: false,
     isCore: false,
     dependencies: ['FINANCE'],
-    routePrefixes: ['/api/v1/inventory', '/api/v1/admin/inventory', '/api/v1/admin/procurement'],
+    routePrefixes: ['/api/v1/inventory', '/api/v1/admin/inventory', '/api/v1/admin/procurement', '/api/v1/admin/vendors', '/api/v1/admin/purchase-orders', '/api/v1/assets', '/api/v1/procurement-ops'],
     portalVisibility: ['ERP_ADMIN'],
   },
   {
@@ -134,7 +135,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
     defaultEnabled: true,
     isCore: false,
     dependencies: [],
-    routePrefixes: ['/api/v1/notices', '/api/v1/messages', '/api/v1/communications'],
+    routePrefixes: ['/api/v1/notices', '/api/v1/messages', '/api/v1/communications', '/api/v1/notifications', '/api/v1/events', '/api/v1/gallery', '/api/v1/sse'],
     portalVisibility: ['ERP_ADMIN', 'TEACHER', 'PARENT', 'STUDENT'],
   },
   {
@@ -152,7 +153,7 @@ export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
 ];
 
 const CACHE_PREFIX = 'erp:module:';
-const CACHE_TTL = 300; // 5 minutes
+const CACHE_TTL = 5; // Fallback propagation ceiling when Redis invalidation is unavailable
 
 export class ModuleRegistryService {
   /**
@@ -184,6 +185,20 @@ export class ModuleRegistryService {
   }
 
   /**
+   * Resolves an authenticated API path to its controlling school module.
+   * Longest-prefix matching prevents broad aliases from shadowing specific routes.
+   */
+  static getModuleForRoute(path: string): string | null {
+    const pathname = path.split("?")[0].toLowerCase();
+    const matches = CENTRAL_MODULE_REGISTRY.flatMap((module) =>
+      module.routePrefixes.map((prefix) => ({ code: module.code, prefix: prefix.toLowerCase() }))
+    )
+      .filter(({ prefix }) => pathname === prefix || pathname.startsWith(prefix + "/"))
+      .sort((left, right) => right.prefix.length - left.prefix.length);
+    return matches[0]?.code ?? null;
+  }
+
+  /**
    * Checks whether a specific module is entitled and enabled for a school.
    */
   static async isModuleEnabled(schoolId: string, moduleId: string): Promise<boolean> {
@@ -210,7 +225,13 @@ export class ModuleRegistryService {
     return runWithSchoolContext(schoolId, async () => {
       try {
         const feature = await prisma.featureFlag.findUnique({ where: { code: mod.code } });
-        if (!feature || !feature.isActive) {
+        if (!feature) {
+          // Align the API's effective entitlement with getSchoolModules(): when
+          // no global FeatureFlag row has been created, honour the registry default.
+          await this.setCache(cacheKey, mod.defaultEnabled);
+          return mod.defaultEnabled;
+        }
+        if (!feature.isActive) {
           await this.setCache(cacheKey, false);
           return false;
         }
@@ -244,10 +265,14 @@ export class ModuleRegistryService {
     }>
   > {
     return runWithSchoolContext(schoolId, async () => {
-      const [schoolFeatures, transportVehiclesCount, transportRoutesCount, hostelRooms] = await Promise.all([
+      const [schoolFeatures, globalFeatures, transportVehiclesCount, transportRoutesCount, hostelRooms] = await Promise.all([
         prisma.schoolFeature.findMany({
           where: { schoolId },
           include: { feature: true },
+        }),
+        prisma.featureFlag.findMany({
+          where: { code: { in: CENTRAL_MODULE_REGISTRY.map((module) => module.code) } },
+          select: { code: true, isActive: true },
         }),
         prisma.transportVehicle.count({ where: { schoolId } }).catch(() => 0),
         prisma.transportRoute.count({ where: { schoolId } }).catch(() => 0),
@@ -258,6 +283,9 @@ export class ModuleRegistryService {
       for (const sf of schoolFeatures) {
         overrideMap.set(sf.feature.code.toUpperCase(), sf.isEnabled);
       }
+      const globallyDisabled = new Set(
+        globalFeatures.filter((feature) => !feature.isActive).map((feature) => feature.code.toUpperCase())
+      );
 
       return CENTRAL_MODULE_REGISTRY.map((mod) => {
         let isEnabled = mod.defaultEnabled;
@@ -269,6 +297,10 @@ export class ModuleRegistryService {
         } else if (overrideMap.has(mod.code.toUpperCase())) {
           isEnabled = overrideMap.get(mod.code.toUpperCase())!;
           source = 'OVERRIDE';
+        }
+
+        if (!mod.isCore && globallyDisabled.has(mod.code.toUpperCase())) {
+          isEnabled = false;
         }
 
         // Compute lifecycle & operational state
@@ -353,9 +385,7 @@ export class ModuleRegistryService {
     }
 
     // Apply updates in a transaction
-    await runWithSchoolContext(schoolId, async () => {
-      await prisma.$transaction(async (tx) => {
-        await (tx as any).$executeRawUnsafe(`SELECT set_config('app.current_school_id', $1, true);`, schoolId);
+    await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
         for (const [code, isEnabled] of Object.entries(updates)) {
           const mod = this.getModuleDefinition(code);
           if (!mod || mod.isCore) continue;
@@ -397,11 +427,14 @@ export class ModuleRegistryService {
             },
           });
 
-          await this.invalidateCache(schoolId, mod.code);
           updated.push(mod.code);
         }
-      });
     });
+
+    // Invalidate only after the database transaction commits.
+    for (const code of updated) {
+      await this.invalidateCache(schoolId, code);
+    }
 
     return { success: true, updated };
   }

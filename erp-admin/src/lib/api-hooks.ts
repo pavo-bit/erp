@@ -142,7 +142,14 @@ export function useHostelRoom(id?: string | null, enabled = true) { return useSW
 export function useHostelAllocations(params?: string, enabled = true) { return useSWR(enabled ? `/api/v1/ancillary/hostel/allocations${params ? `?${params}` : ""}` : null, fetcher); }
 
 // School Module Entitlements
-export function useSchoolModules() { return useSWR("/api/v1/schools/me/modules", fetcher); }
+export function useSchoolModules() {
+  return useSWR("/api/v1/schools/me/modules", fetcher, {
+    refreshInterval: 5000,
+    revalidateOnFocus: true,
+    revalidateOnReconnect: true,
+    dedupingInterval: 1000,
+  });
+}
 export function useShfiIncidents() { return useSWR("/api/v1/shfi/incidents", fetcher); }
 export function useShfiOverview() { return useSWR("/api/v1/shfi/health/overview", fetcher); }
 

@@ -193,3 +193,12 @@ Change this decision only when relevant tasks have current, commit-specific evid
 - Phase 5 (Finance monitoring): Added migration fixing `school_aggregates_v` fan-out and outbox view columns.
 - Phase 6 (Monitoring): Added exporters, pinned images, localhost-bound admin ports, blackbox config, Prometheus scrape jobs.
 - Outstanding: real email delivery, Alertmanager destinations, live Razorpay credentials, production deployment proof remain blocked.
+
+
+## 10. Parent App, live module control and demo chain
+
+- Parent App uses the shared ERP school API, parent-portal login audience, encrypted token storage and school-token refresh. The connection hardening supports both legacy `Student.guardianId` and `StudentGuardian` links and treats a valid parent with no linked children as an empty family state, not an authentication failure.
+- Super Admin module toggles now invalidate Redis after commit; the backend central route gate denies disabled modules and ERP Admin revalidates entitlements every five seconds for both navigation and active page access.
+- Three isolated demo schools share a tagged `SchoolGroup`; their synthetic students, parents, teachers, fee invoices, attendance and module combinations feed the live Super Admin chain monitor.
+- Demo seeding requires non-production mode, `ALLOW_DEMO_SEED=true`, `DEMO_PARENT_PASSWORD` and `DEMO_ERP_ADMIN_PASSWORD`. Android cleartext HTTP is debug-only; release builds require HTTPS.
+- Acceptance remains pending full CI, Flutter analysis/tests and an actual non-production demo seeding run. This change does not alter production tenant data.

@@ -84,7 +84,22 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
 export function useSchools(params?: string) { return useSWR("/api/v1/schools" + (params ? "?" + params : ""), fetcher); }
 export function useSchoolHealthUsage(schoolId?: string) { return useSWR(schoolId ? `/api/v1/platform/schools/${schoolId}/health-usage` : null, fetcher); }
 export function usePlatformSchoolsHealthUsage() { return useSWR("/api/v1/platform/schools/health-usage", fetcher); }
-export function useSchoolModules(schoolId?: string) { return useSWR(schoolId ? `/api/v1/schools/${schoolId}/modules` : null, fetcher); }
+export function useSchoolModules(schoolId?: string) {
+  return useSWR(schoolId ? `/api/v1/schools/${schoolId}/modules` : null, fetcher, {
+    refreshInterval: 5000,
+    revalidateOnFocus: true,
+    revalidateOnReconnect: true,
+    dedupingInterval: 1000,
+  });
+}
+export function useDemoChainMonitoring() {
+  return useSWR("/api/v1/schools/chain-monitoring", fetcher, {
+    refreshInterval: 5000,
+    revalidateOnFocus: true,
+    revalidateOnReconnect: true,
+    dedupingInterval: 1000,
+  });
+}
 export function useActiveSupportSession(schoolId?: string) { return useSWR(schoolId ? `/api/v1/platform/support-sessions/school/${schoolId}` : null, fetcher); }
 export function useSecurityAuditLogs() { return useSWR("/api/v1/saas/security/audit-logs", fetcher); }
 export function useSaasRegistrationRequests() { return useSWR("/api/v1/saas/requests", fetcher); }

@@ -4,8 +4,21 @@ import { authenticate } from "../middleware/auth";
 
 const router = Router();
 
-interface GuardianStudent { id: string; }
-interface GuardianRecord { students?: GuardianStudent[]; }
+async function findParentChildIds(userId: string, schoolId?: string | null): Promise<string[]> {
+  const guardian = await prisma.guardian.findFirst({
+    where: { userId, schoolId: schoolId ?? undefined },
+    select: {
+      id: true,
+      students: { select: { id: true } },
+      studentGuardians: { select: { studentId: true } },
+    },
+  });
+  if (!guardian) return [];
+  return [...new Set([
+    ...guardian.students.map((student) => student.id),
+    ...guardian.studentGuardians.map((link) => link.studentId),
+  ])];
+}
 
 router.get("/children/:studentId/summary", authenticate, async (req: Request, res: Response) => {
   try {
@@ -18,11 +31,8 @@ router.get("/children/:studentId/summary", authenticate, async (req: Request, re
 
     // Verify guardian ownership
     if (user.role === "PARENT") {
-      const guardian = await prisma.guardian.findFirst({
-        where: { userId: user.id, schoolId: schoolId ?? undefined },
-        include: { students: { select: { id: true } } },
-      }) as GuardianRecord | null;
-      const allowed = guardian?.students?.some((s: GuardianStudent) => s.id === sid) ?? false;
+      const childIds = await findParentChildIds(user.id, schoolId);
+      const allowed = childIds.includes(sid);
       if (!allowed) {
         return res.status(403).json({ success: false, error: "Access denied to this child" });
       }
@@ -123,11 +133,8 @@ router.get("/children/:studentId/results", authenticate, async (req: Request, re
     const studentId = req.params.studentId as string;
     const schoolId = user.schoolId;
     if (user.role === "PARENT") {
-      const guardian = await prisma.guardian.findFirst({
-        where: { userId: user.id, schoolId: schoolId ?? undefined },
-        include: { students: { select: { id: true } } },
-      });
-      if (!guardian?.students.some((child) => child.id === studentId)) {
+      const childIds = await findParentChildIds(user.id, schoolId);
+      if (!childIds.includes(studentId)) {
         return res.status(403).json({ success: false, error: "Access denied to this child" });
       }
     } else if (user.role !== "SUPER_ADMIN" && user.role !== "ERP_ADMIN") {
@@ -164,11 +171,8 @@ router.get("/children/:studentId/timetable", authenticate, async (req: Request, 
     const studentId = req.params.studentId as string;
     const schoolId = user.schoolId;
     if (user.role === "PARENT") {
-      const guardian = await prisma.guardian.findFirst({
-        where: { userId: user.id, schoolId: schoolId ?? undefined },
-        include: { students: { select: { id: true } } },
-      });
-      if (!guardian?.students.some((child) => child.id === studentId)) {
+      const childIds = await findParentChildIds(user.id, schoolId);
+      if (!childIds.includes(studentId)) {
         return res.status(403).json({ success: false, error: "Access denied to this child" });
       }
     } else if (user.role !== "SUPER_ADMIN" && user.role !== "ERP_ADMIN") {

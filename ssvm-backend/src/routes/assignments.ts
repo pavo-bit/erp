@@ -20,18 +20,23 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     if (req.user!.role === "PARENT") {
       const guardian = await prisma.guardian.findFirst({
         where: { userId: req.user!.id, schoolId },
-        include: { students: { select: { id: true, sectionId: true } } },
+        include: {
+          students: { select: { id: true, sectionId: true } },
+          studentGuardians: { include: { student: { select: { id: true, sectionId: true } } } },
+        },
       });
-      if (!guardian) {
-        return res.status(403).json({ success: false, error: "Guardian profile not found" });
-      }
-      parentChildIds = guardian.students.map((child) => child.id);
+      if (!guardian) return res.json({ success: true, data: [] });
+      const linkedChildrenById = new Map<string, { id: string; sectionId: string | null }>();
+      for (const child of guardian.students) linkedChildrenById.set(child.id, child);
+      for (const link of guardian.studentGuardians) linkedChildrenById.set(link.student.id, link.student);
+      const linkedChildren = [...linkedChildrenById.values()];
+      parentChildIds = linkedChildren.map((child) => child.id);
       if (studentId && !parentChildIds.includes(studentId)) {
         return res.status(403).json({ success: false, error: "Access denied to this child" });
       }
       const selectedChildren = studentId
-        ? guardian.students.filter((child) => child.id === studentId)
-        : guardian.students;
+        ? linkedChildren.filter((child) => child.id === studentId)
+        : linkedChildren;
       const sectionIds = [...new Set(selectedChildren.map((child) => child.sectionId).filter((id): id is string => Boolean(id)))];
       const sections = sectionIds.length
         ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { classId: true } })

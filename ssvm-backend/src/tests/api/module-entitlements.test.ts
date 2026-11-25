@@ -94,6 +94,15 @@ describe("SSVM ERP: Module Entitlements & Guard Integration Suite", () => {
       expect(transport?.isCore).toBe(false);
     });
 
+    it("maps portal API paths to their controlling modules using the most-specific prefix", () => {
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/attendance?month=2026-11")).toBe("ACADEMICS");
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/attendance/biometric/status")).toBe("BIOMETRIC_ATTENDANCE");
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/guardians/me/fees")).toBe("FINANCE");
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/parent/children/student-1/summary")).toBe("ACADEMICS");
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/library/books")).toBe("LIBRARY");
+      expect(ModuleRegistryService.getModuleForRoute("/api/v1/unmapped-route")).toBeNull();
+    });
+
     it("should fail closed (return false) for unknown module codes", async () => {
       const isEnabled = await ModuleRegistryService.isModuleEnabled(schoolAId, "UNKNOWN_NONEXISTENT_MODULE");
       expect(isEnabled).toBe(false);
