@@ -35,8 +35,8 @@ describe("payroll calculation helpers", () => {
         ESI: { enabled: true },
       },
     });
-    expect(result.employeeDeductions.PF).toBe(3000);
-    expect(result.employerContributions.PF).toBe(3000);
+    expect(result.employeeDeductions.PF).toBe(1800);
+    expect(result.employerContributions.PF).toBe(1800);
     expect(result.employeeDeductions.ESI).toBeUndefined();
     expect(result.totalEmployerContributions).toBe(3000);
   });

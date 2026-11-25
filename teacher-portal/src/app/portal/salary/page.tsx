@@ -17,7 +17,7 @@ export default function SalaryPage() {
           <h1 className="text-2xl font-bold tracking-tight bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent flex items-center gap-2">
             <Wallet className="text-emerald-600" /> Payroll & Compensation
           </h1>
-          <p className="text-slate-500 mt-1">View your cryptographic ledger-backed payslips and disbursement records.</p>
+          <p className="text-slate-500 mt-1">View your approved and locked payroll payslips and payment records.</p>
         </div>
       </div>
 

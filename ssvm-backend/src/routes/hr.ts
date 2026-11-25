@@ -1,10 +1,8 @@
 import { Router, Response } from "express";
 import prisma, { runWithTenantDatabaseTransaction } from "../lib/prisma";
-import { Prisma } from "@prisma/client";
 import logger from "../lib/logger";
-import { AuthRequest, authenticate, requireHRAdmin, requireTeacherOrAdmin } from "../middleware/auth";
+import { AuthRequest, authenticate, requireHRAdmin, requireRole, requireTeacherOrAdmin } from "../middleware/auth";
 import { parsePaginationParams, paginatedQuery } from "../lib/paginate";
-import { LedgerService } from "../services/ledger.service";
 import payrollRoutes from "./payroll";
 
 const router = Router();
@@ -13,7 +11,7 @@ const router = Router();
 router.use("/payroll", payrollRoutes);
 
 // Legacy teacher payslips remain read-only for records created before the new payroll engine.
-router.get("/salaries/:id/payslip", authenticate, requireTeacherOrAdmin(), async (req: AuthRequest, res: Response) => {
+router.get("/salaries/:id/payslip", authenticate, requireRole("ERP_ADMIN", "HR", "ACCOUNTANT", "TEACHER"), async (req: AuthRequest, res: Response) => {
   try {
     const salary = await prisma.salary.findUnique({
       where: { id: String(req.params.id) },
@@ -40,7 +38,7 @@ router.get("/salaries/:id/payslip", authenticate, requireTeacherOrAdmin(), async
   }
 });
 
-router.get("/payslips/:teacherId", authenticate, requireTeacherOrAdmin(), async (req: AuthRequest, res: Response) => {
+router.get("/payslips/:teacherId", authenticate, requireRole("ERP_ADMIN", "HR", "ACCOUNTANT", "TEACHER"), async (req: AuthRequest, res: Response) => {
   try {
     const teacherId = String(req.params.teacherId);
     const teacher = await prisma.teacher.findUnique({ where: { id: teacherId }, select: { id: true, userId: true, schoolId: true } });

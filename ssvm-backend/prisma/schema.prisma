@@ -1160,6 +1160,11 @@ model PayrollRun {
   approvedAt       DateTime?
   lockedById       String?
   lockedAt         DateTime?
+  paidById         String?
+  paidAt           DateTime?
+  paymentMode      String?
+  paymentReference String?
+  ledgerTransactionId String?
   createdAt        DateTime      @default(now())
   school           School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   items            PayrollItem[]

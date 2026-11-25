@@ -5111,6 +5111,144 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "PayrollAbsence": {
+    "model": "PayrollAbsence",
+    "table": "payroll_absences",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PayrollCalendarDay": {
+    "model": "PayrollCalendarDay",
+    "table": "payroll_calendar_days",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PayrollItem": {
+    "model": "PayrollItem",
+    "table": "payroll_items",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "run",
+        "relatedModel": "PayrollRun",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "runId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PayrollRun": {
+    "model": "PayrollRun",
+    "table": "payroll_runs",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "items",
+        "relatedModel": "PayrollItem",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PayrollStatutorySetting": {
+    "model": "PayrollStatutorySetting",
+    "table": "payroll_statutory_settings",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "Permission": {
     "model": "Permission",
     "table": "permissions",
@@ -5825,6 +5963,72 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "SalaryAssignment": {
+    "model": "SalaryAssignment",
+    "table": "salary_assignments",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "components",
+        "relatedModel": "SalaryComponent",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "SalaryComponent": {
+    "model": "SalaryComponent",
+    "table": "salary_components",
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "assignment",
+        "relatedModel": "SalaryAssignment",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "assignmentId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "ScheduledJob": {
     "model": "ScheduledJob",
     "table": "scheduled_jobs",
@@ -6515,6 +6719,55 @@ export const TENANT_CLASSIFICATION = {
       {
         "relation": "salaries",
         "relatedModel": "Salary",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "salaryAssignments",
+        "relatedModel": "SalaryAssignment",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "salaryComponents",
+        "relatedModel": "SalaryComponent",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollRuns",
+        "relatedModel": "PayrollRun",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollItems",
+        "relatedModel": "PayrollItem",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollCalendarDays",
+        "relatedModel": "PayrollCalendarDay",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollAbsences",
+        "relatedModel": "PayrollAbsence",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "payrollStatutorySettings",
+        "relatedModel": "PayrollStatutorySetting",
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
@@ -9705,6 +9958,8 @@ export const TENANT_MODEL_NAMES = [
   "AdmissionEnquiry",
   "AdmissionLog",
   "Alumni",
+  "AppConfiguration",
+  "AppVersion",
   "ArchiveJobLog",
   "Asset",
   "AssetAssignment",
@@ -9717,6 +9972,7 @@ export const TENANT_MODEL_NAMES = [
   "Attendance",
   "AuditLog",
   "auth_events",
+  "BackupValidation",
   "BankReconciliation",
   "BankStatementLine",
   "Book",
@@ -9736,9 +9992,12 @@ export const TENANT_MODEL_NAMES = [
   "ClassTeacher",
   "CommunicationLog",
   "CommunicationTemplate",
+  "ConfigHistory",
   "ConsentRecord",
+  "ConsolidationJournal",
   "Contract",
   "Contribution",
+  "Currency",
   "CustomDomain",
   "CustomWorkflow",
   "DailyRevenueProjection",
@@ -9754,7 +10013,9 @@ export const TENANT_MODEL_NAMES = [
   "Exam",
   "ExamSubject",
   "FacilityRequest",
+  "FailedJob",
   "FailedWebhook",
+  "FeatureFlag",
   "FederatedUser",
   "FeeCategory",
   "FeeReceipt",
@@ -9775,7 +10036,11 @@ export const TENANT_MODEL_NAMES = [
   "HelpdeskTicket",
   "HostelAllocation",
   "HostelRoom",
+  "IdempotencyRecord",
+  "IdentityProvider",
   "IncidentReport",
+  "IntegrationApp",
+  "InterCompanyTransaction",
   "InventoryCategory",
   "InventoryItem",
   "InventoryLocation",
@@ -9797,6 +10062,16 @@ export const TENANT_MODEL_NAMES = [
   "LibraryAuditEvent",
   "MaintenanceRecord",
   "MarketingCampaign",
+  "MasterCategory",
+  "MasterCity",
+  "MasterCountry",
+  "MasterDataRegistry",
+  "MasterDepartment",
+  "MasterRecordAlias",
+  "MasterRecordMerge",
+  "MasterReligion",
+  "MasterState",
+  "MasterSubject",
   "Message",
   "MessageAttachment",
   "MessageParticipant",
@@ -9809,10 +10084,17 @@ export const TENANT_MODEL_NAMES = [
   "NotificationPreference",
   "NotificationTemplate",
   "OnboardingProgress",
+  "OTP",
   "OutboxMessage",
   "PasswordSetupToken",
   "PaymentAllocation",
   "PaymentTransaction",
+  "PayrollAbsence",
+  "PayrollCalendarDay",
+  "PayrollItem",
+  "PayrollRun",
+  "PayrollStatutorySetting",
+  "Permission",
   "PermissionGroup",
   "PipelineStage",
   "PolicyDefinition",
@@ -9830,11 +10112,18 @@ export const TENANT_MODEL_NAMES = [
   "RefreshToken",
   "ReportTemplate",
   "RevenueRecognitionEntry",
+  "RolePermission",
   "Salary",
+  "SalaryAssignment",
+  "SalaryComponent",
+  "ScheduledJob",
   "Scholarship",
+  "School",
   "SchoolArchive",
   "SchoolFeature",
+  "SchoolGroup",
   "SchoolIntegration",
+  "SchoolRegistrationRequest",
   "SchoolSettings",
   "SchoolSettingsHistory",
   "SchoolShift",
@@ -9856,8 +10145,10 @@ export const TENANT_MODEL_NAMES = [
   "Subject",
   "Subscription",
   "SubscriptionPayment",
+  "SubscriptionPlanConfig",
   "SupportMessage",
   "SupportTicket",
+  "SystemBackup",
   "SystemLog",
   "Teacher",
   "TeacherAttendance",
@@ -10006,6 +10297,11 @@ export const TENANT_RLS_MODELS = [
   "PasswordSetupToken",
   "PaymentAllocation",
   "PaymentTransaction",
+  "PayrollAbsence",
+  "PayrollCalendarDay",
+  "PayrollItem",
+  "PayrollRun",
+  "PayrollStatutorySetting",
   "PermissionGroup",
   "PipelineStage",
   "PolicyDefinition",
@@ -10024,6 +10320,8 @@ export const TENANT_RLS_MODELS = [
   "ReportTemplate",
   "RevenueRecognitionEntry",
   "Salary",
+  "SalaryAssignment",
+  "SalaryComponent",
   "Scholarship",
   "SchoolArchive",
   "SchoolFeature",
@@ -10199,6 +10497,11 @@ export const TENANT_RLS_TABLES = [
   "password_setup_tokens",
   "payment_allocations",
   "payment_transactions",
+  "payroll_absences",
+  "payroll_calendar_days",
+  "payroll_items",
+  "payroll_runs",
+  "payroll_statutory_settings",
   "permission_groups",
   "PipelineStage",
   "PolicyDefinition",
@@ -10217,6 +10520,8 @@ export const TENANT_RLS_TABLES = [
   "report_templates",
   "RevenueRecognitionEntry",
   "salaries",
+  "salary_assignments",
+  "salary_components",
   "scholarships",
   "school_archives",
   "school_features",

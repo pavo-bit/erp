@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Router, Response } from "express";
 import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
-import prisma, { runWithTenantDatabaseTransaction } from "../lib/prisma";
+import { Prisma } from "@prisma/client";
+import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
+import { LedgerService } from "../services/ledger.service";
 import {
   calculateStatutoryDeductions,
   prorateMonthlyAmount,
@@ -17,13 +19,13 @@ const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 const erpAdmin = requireRole("ERP_ADMIN");
 
 type RawRow = Record<string, any>;
-type TenantTx = Parameters<Parameters<typeof runWithTenantDatabaseTransaction>[1]>[0];
+type TenantTx = Prisma.TransactionClient;
 
 function schoolIdFor(req: AuthRequest): string | null {
-  const fromUser = req.user?.schoolId;
+  if (req.user?.role !== "SUPER_ADMIN") return req.user?.schoolId ?? null;
   const fromQuery = typeof req.query.schoolId === "string" ? req.query.schoolId : null;
   const fromBody = typeof req.body?.schoolId === "string" ? req.body.schoolId : null;
-  return fromUser || fromQuery || fromBody || null;
+  return fromQuery || fromBody || null;
 }
 
 function dateKey(value: unknown): string {
@@ -35,12 +37,6 @@ function isValidDateKey(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function addDays(value: string, days: number): string {
-  const date = new Date(value + "T00:00:00.000Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function objectValue(value: unknown): Record<string, any> {
@@ -317,6 +313,14 @@ const DEFAULT_STATUTORY: Record<string, { enabled: boolean; config: Record<strin
   ESI: { enabled: false, config: { employeeRatePercent: 0.75, employerRatePercent: 3.25, wageCeiling: 21000 } },
   PT: { enabled: false, config: { stateCode: "ODISHA" } },
   TDS: { enabled: false, config: { method: "DECLARED_MONTHLY_WITHHOLDING" } },
+  LEDGER: { enabled: false, config: {
+    salaryExpenseCode: "5010-SAL",
+    bankAccountCode: "1010-BANK",
+    cashAccountCode: "1020-CASH",
+    employeeDeductionsPayableCode: "",
+    employerContributionExpenseCode: "",
+    employerContributionsPayableCode: "",
+  } },
 };
 
 router.get("/statutory-settings", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
@@ -384,7 +388,7 @@ router.get("/runs", authenticate, payrollAccess, async (req: AuthRequest, res: R
   try {
     const runs = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
       tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id", "month", "year", "periodStart"::text AS "periodStart", "periodEnd"::text AS "periodEnd", "status", "totalGross", "totalDeductions", "totalNet", "createdById", "approvedById", "approvedAt", "lockedById", "lockedAt", "createdAt" FROM "payroll_runs" WHERE "schoolId" = $1 ORDER BY "year" DESC, "month" DESC LIMIT 48',
+        'SELECT "id", "month", "year", "periodStart"::text AS "periodStart", "periodEnd"::text AS "periodEnd", "status", "totalGross", "totalDeductions", "totalNet", "createdById", "approvedById", "approvedAt", "lockedById", "lockedAt", "paidById", "paidAt", "paymentMode", "paymentReference", "ledgerTransactionId", "createdAt" FROM "payroll_runs" WHERE "schoolId" = $1 ORDER BY "year" DESC, "month" DESC LIMIT 48',
         schoolId,
       ),
     );
@@ -492,6 +496,7 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
         const usedAssignmentIds: string[] = [];
         const componentSnapshot: RawRow[] = [];
         let latestProfile: EmployeeStatutoryProfile = {};
+        let latestProfileDate = "";
         let latestName = "";
         let latestEmployeeId = "";
         let latestRole = "";
@@ -528,7 +533,11 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           usedAssignmentIds.push(String(assignment.id));
 
           const profile = objectValue(assignment.statutoryProfile) as EmployeeStatutoryProfile;
-          if (!latestProfile || dateKey(assignment.effectiveFrom) >= periodStart) latestProfile = profile;
+          const profileDate = dateKey(assignment.effectiveFrom);
+          if (profileDate >= latestProfileDate) {
+            latestProfile = profile;
+            latestProfileDate = profileDate;
+          }
           latestName = String(assignment.employeeName || latestName);
           latestEmployeeId = String(assignment.employeeId || latestEmployeeId);
           latestRole = String(assignment.employeeRole || latestRole);
@@ -586,7 +595,7 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
           employeeId: latestEmployeeId,
           employeeRole: latestRole,
           basicPay: roundMoney(employeeBasicPay),
-          grossEarnings: roundMoney(grossEarnings),
+          grossEarnings: roundMoney(gross),
           statutoryDeductions: statutory.totalEmployeeDeductions,
           otherDeductions: roundMoney(otherDeductions),
           netPay,
@@ -740,6 +749,124 @@ router.delete("/runs/:id", authenticate, payrollEditor, async (req: AuthRequest,
     if (message === "DELETE_FORBIDDEN") return void res.status(403).json({ success: false, error: "Only the draft maker or ERP Admin can delete this draft." });
     logger.error({ err: error }, "Delete payroll draft failed");
     res.status(500).json({ success: false, error: "Unable to delete payroll draft" });
+  }
+});
+
+
+router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const runId = String(req.params.id);
+  const paymentMode = String(req.body?.paymentMode ?? "").toUpperCase();
+  const paymentReference = String(req.body?.paymentReference ?? "").trim();
+  const postingDate = req.body?.postingDate ? new Date(req.body.postingDate) : new Date();
+  if (!["BANK", "CASH"].includes(paymentMode) || paymentReference.length < 4 || paymentReference.length > 100 || !Number.isFinite(postingDate.getTime())) {
+    res.status(400).json({ success: false, error: "Provide BANK or CASH, an external payment reference (4–100 characters), and a valid posting date." });
+    return;
+  }
+  try {
+    const payment = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const rows = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "status", "totalGross", "totalDeductions", "totalNet" FROM "payroll_runs" WHERE "schoolId" = $1 AND "id" = $2 FOR UPDATE',
+        schoolId, runId,
+      );
+      const run = rows[0];
+      if (!run) throw new Error("PAYROLL_RUN_NOT_FOUND");
+      if (run.status !== "LOCKED") throw new Error("PAYROLL_RUN_NOT_LOCKED");
+
+      const settings = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "enabled", "config" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = \'LEDGER\' LIMIT 1',
+        schoolId,
+      );
+      const ledgerConfig = objectValue(settings[0]?.config);
+      if (!settings[0]?.enabled || !ledgerConfig.salaryExpenseCode ||
+          !ledgerConfig.employeeDeductionsPayableCode ||
+          !(paymentMode === "BANK" ? ledgerConfig.bankAccountCode : ledgerConfig.cashAccountCode)) {
+        throw new Error("PAYROLL_LEDGER_CONFIG_REQUIRED");
+      }
+
+      const items = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "employerContributions" FROM "payroll_items" WHERE "schoolId" = $1 AND "runId" = $2',
+        schoolId, runId,
+      );
+      const employerContributions = items.reduce((total, item) =>
+        total + Object.values(objectValue(item.employerContributions)).reduce((sum, amount) => sum + Number(amount || 0), 0), 0,
+      );
+      const gross = Number(run.totalGross);
+      const deductions = Number(run.totalDeductions);
+      const net = Number(run.totalNet);
+      if (![gross, deductions, net, employerContributions].every(Number.isFinite) || gross <= 0 || deductions < 0 || net < 0 ||
+          Math.abs(roundMoney(gross - deductions - net)) > 0.01) {
+        throw new Error("PAYROLL_TOTALS_INVALID");
+      }
+      if (employerContributions > 0 && (!ledgerConfig.employerContributionExpenseCode || !ledgerConfig.employerContributionsPayableCode)) {
+        throw new Error("EMPLOYER_LEDGER_CONFIG_REQUIRED");
+      }
+
+      const codes = [
+        String(ledgerConfig.salaryExpenseCode),
+        String(paymentMode === "BANK" ? ledgerConfig.bankAccountCode : ledgerConfig.cashAccountCode),
+        ...(deductions > 0 ? [String(ledgerConfig.employeeDeductionsPayableCode)] : []),
+        ...(employerContributions > 0 ? [String(ledgerConfig.employerContributionExpenseCode), String(ledgerConfig.employerContributionsPayableCode)] : []),
+      ];
+      const accounts = await Promise.all(codes.map((code) =>
+        tx.ledgerAccount.findUnique({ where: { schoolId_code: { schoolId, code } } }),
+      ));
+      if (accounts.some((account) => !account || !account.isActive)) {
+        throw new Error("PAYROLL_LEDGER_ACCOUNTS_MISSING");
+      }
+      const accountByCode = new Map(codes.map((code, index) => [code, accounts[index]!.id]));
+      const expenseCode = String(ledgerConfig.salaryExpenseCode);
+      const paymentCode = String(paymentMode === "BANK" ? ledgerConfig.bankAccountCode : ledgerConfig.cashAccountCode);
+      const entries = [
+        { accountId: accountByCode.get(expenseCode)!, debitAmount: gross, creditAmount: 0, description: "Gross salary expense" },
+        { accountId: accountByCode.get(paymentCode)!, debitAmount: 0, creditAmount: net, description: paymentMode + " salary payout — " + paymentReference },
+      ];
+      if (deductions > 0) entries.push({
+        accountId: accountByCode.get(String(ledgerConfig.employeeDeductionsPayableCode))!,
+        debitAmount: 0, creditAmount: deductions, description: "Employee statutory and other deductions payable",
+      });
+      if (employerContributions > 0) {
+        entries.push({
+          accountId: accountByCode.get(String(ledgerConfig.employerContributionExpenseCode))!,
+          debitAmount: employerContributions, creditAmount: 0, description: "Employer statutory contribution expense",
+        });
+        entries.push({
+          accountId: accountByCode.get(String(ledgerConfig.employerContributionsPayableCode))!,
+          debitAmount: 0, creditAmount: employerContributions, description: "Employer statutory contributions payable",
+        });
+      }
+      const ledgerTxn = await LedgerService.postTransaction({
+        schoolId,
+        referenceType: "SALARY",
+        referenceId: runId,
+        sourceModule: "PAYROLL",
+        description: "Payroll payout for " + String(run.month) + "/" + String(run.year) + " — " + paymentReference,
+        postingDate,
+        createdBy: req.user!.id,
+        entries,
+      }, tx);
+      await tx.$executeRawUnsafe(
+        'UPDATE "payroll_runs" SET "status" = \'PAID\', "paidById" = $3, "paidAt" = NOW(), "paymentMode" = $4, "paymentReference" = $5, "ledgerTransactionId" = $6 WHERE "schoolId" = $1 AND "id" = $2',
+        schoolId, runId, req.user!.id, paymentMode, paymentReference, ledgerTxn.id,
+      );
+      await audit(tx, schoolId, req.user!.id, "PAYROLL_RUN_PAID", "PayrollRun", runId, {
+        paymentMode, paymentReference, ledgerTransactionId: ledgerTxn.id,
+        gross, deductions, net, employerContributions,
+      });
+      return { id: runId, status: "PAID", paymentMode, paymentReference, ledgerTransactionId: ledgerTxn.id };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+    res.json({ success: true, data: payment });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
+    if (message === "PAYROLL_RUN_NOT_LOCKED") return void res.status(409).json({ success: false, error: "Approve and lock the payroll run before recording payment." });
+    if (message === "PAYROLL_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure salary expense, the selected bank/cash account, and employee deduction liability accounts in payroll statutory settings before payment." });
+    if (message === "EMPLOYER_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure employer contribution expense and liability accounts before posting payroll with employer contributions." });
+    if (message === "PAYROLL_LEDGER_ACCOUNTS_MISSING") return void res.status(422).json({ success: false, error: "One or more configured payroll ledger accounts are missing or inactive. Verify the account codes." });
+    if (message === "PAYROLL_TOTALS_INVALID") return void res.status(422).json({ success: false, error: "Payroll totals do not balance. Review the draft before payment." });
+    logger.error({ err: error }, "Record payroll payment failed");
+    res.status(500).json({ success: false, error: "Unable to record payroll payment" });
   }
 });
 

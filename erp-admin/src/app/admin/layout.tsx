@@ -152,6 +152,16 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     ],
   },
 
+  {
+    icon: "💼",
+    label: "HR & Payroll",
+    href: "/admin/hr",
+    moduleCode: "HR_PAYROLL",
+    children: [
+      { icon: "💼", label: "Payroll & Staff Salary", href: "/admin/hr", moduleCode: "HR_PAYROLL" },
+    ],
+  },
+
   // 6. Transport (TRANSPORT)
   {
     icon: "🚌",
@@ -269,6 +279,7 @@ const NAV_GROUPS: NavGroupDefinition[] = [
 
 function staffModuleForPath(path: string): string | null {
   const value = path.toLowerCase();
+  if (value.startsWith("/admin/hr")) return "payroll";
   if (value.startsWith("/admin/admissions")) return "admissions";
   if (value.startsWith("/admin/students")) return "students";
   if (value.startsWith("/admin/documents")) return "documents";
@@ -289,6 +300,7 @@ function staffModuleForPath(path: string): string | null {
 
 function entitlementModuleForPath(path: string): string | null {
   const value = path.toLowerCase();
+  if (value.startsWith("/admin/hr")) return "HR_PAYROLL";
   if (value.startsWith("/admin/attendance")) return "BIOMETRIC_ATTENDANCE";
   if (value.startsWith("/admin/admissions") || value.startsWith("/admin/students") ||
       value.startsWith("/admin/documents") || value.startsWith("/admin/teachers") ||
@@ -322,6 +334,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const { data: moduleData } = useSchoolModules();
   const isErpAdmin = user?.role === "ERP_ADMIN";
+  const isPayrollOperator = ["ERP_ADMIN", "HR", "ACCOUNTANT"].includes(user?.role || "");
   const assignedPermissions = user?.permissionGroup?.permissions ?? [];
   const currentModule = staffModuleForPath(pathname);
   const requiredEntitlement = entitlementModuleForPath(pathname);
@@ -330,7 +343,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isStaffAuthorized = pathname.startsWith("/admin/users")
     ? false
     : Boolean(currentModule && assignedPermissions.includes(currentModule + ".read"));
-  const isAllowedCurrentPage = isModuleEntitled && (isErpAdmin || isStaffAuthorized);
+  const isAllowedCurrentPage = isModuleEntitled && (isErpAdmin || isStaffAuthorized || (isPayrollOperator && pathname.startsWith("/admin/hr")));
 
   const sidebarItems: SidebarItem[] = useMemo(() => {
     // 1. Top-Level Overview / Dashboard
@@ -352,7 +365,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       for (const child of group.children) {
         const childStatus = resolveModuleStatus(moduleData, child.moduleCode);
         const requiredModule = staffModuleForPath(child.href);
-        const hasStaffRead = isErpAdmin || Boolean(requiredModule && assignedPermissions.includes(requiredModule + ".read"));
+        const hasStaffRead = isErpAdmin || (isPayrollOperator && child.href.startsWith("/admin/hr")) || Boolean(requiredModule && assignedPermissions.includes(requiredModule + ".read"));
         if (childStatus.isEnabled && hasStaffRead) {
           enabledChildren.push({
             icon: child.icon,
@@ -375,7 +388,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     return items;
-  }, [moduleData, isErpAdmin, assignedPermissions]);
+  }, [moduleData, isErpAdmin, isPayrollOperator, assignedPermissions]);
 
   return (
     <>
