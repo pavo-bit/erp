@@ -1,11 +1,11 @@
 {
   "schema": "ssvm-backend/prisma/schema.prisma",
   "generatedBy": "ssvm-backend/scripts/generate-tenant-classification.cjs",
-  "modelCount": 230,
-  "directCount": 149,
+  "modelCount": 232,
+  "directCount": 151,
   "indirectCount": 50,
   "globalCount": 31,
-  "tenantModelsWithMigrations": 199,
+  "tenantModelsWithMigrations": 201,
   "tenantModelsMissingMigrations": 0,
   "verification": "UNVERIFIED",
   "score": 0,
@@ -6029,6 +6029,30 @@
       "score": 0
     },
     {
+      "model": "SalaryBulkImport",
+      "table": "salary_bulk_imports",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
       "model": "SalaryComponent",
       "table": "salary_components",
       "migrationCoverage": "PRESENT",
@@ -6054,6 +6078,30 @@
           "cardinality": "one",
           "foreignKeyFields": [
             "assignmentId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "SalaryComponentCatalogue",
+      "table": "salary_component_catalogue",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
           ],
           "referencedFields": [
             "id"
@@ -6809,6 +6857,20 @@
         {
           "relation": "payrollStatutorySettingHistory",
           "relatedModel": "PayrollStatutorySettingHistory",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "salaryComponentCatalogue",
+          "relatedModel": "SalaryComponentCatalogue",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "salaryBulkImports",
+          "relatedModel": "SalaryBulkImport",
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []

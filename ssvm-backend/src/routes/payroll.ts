@@ -23,8 +23,10 @@ import {
   EmployeeEligibilityError,
   assertEligibleEmployeeInTx,
 } from "../lib/employee-eligibility";
+import catalogueBulkRoutes from "./payroll-catalogue-bulk";
 
 const router = Router();
+router.use("/", catalogueBulkRoutes);
 const payrollAccess = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 const payrollEditor = requireRole("ERP_ADMIN", "HR", "ACCOUNTANT");
 const erpAdmin = requireRole("ERP_ADMIN");

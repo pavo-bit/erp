@@ -125,6 +125,8 @@ model School {
   payrollAbsences           PayrollAbsence[]
   payrollStatutorySettings  PayrollStatutorySetting[]
   payrollStatutorySettingHistory PayrollStatutorySettingHistory[]
+  salaryComponentCatalogue  SalaryComponentCatalogue[]
+  salaryBulkImports         SalaryBulkImport[]
   scholarships                                                          Scholarship[]
   archive                                                               SchoolArchive?
   schoolFeatures                                                        SchoolFeature[]
@@ -1284,6 +1286,50 @@ model PayrollStatutorySettingHistory {
   @@unique([schoolId, code, version])
   @@index([schoolId, code, effectiveFrom])
   @@map("payroll_statutory_setting_history")
+}
+
+model SalaryComponentCatalogue {
+  id                      String   @id @default(cuid())
+  schoolId                String
+  code                    String
+  name                    String
+  kind                    String
+  calculation             String
+  defaultAmount           Decimal? @db.Decimal(14, 2)
+  defaultPercentage       Decimal? @db.Decimal(7, 4)
+  statutoryClassification String   @default("ALLOWANCE")
+  isActive                Boolean  @default(true)
+  version                 Int      @default(1)
+  effectiveFrom           DateTime @db.Date
+  createdById             String
+  updatedById             String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  school                  School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, code, version])
+  @@index([schoolId, isActive])
+  @@map("salary_component_catalogue")
+}
+
+model SalaryBulkImport {
+  id                   String    @id @default(cuid())
+  schoolId             String
+  fileName             String
+  fileFormat           String
+  status               String    @default("PREVIEW")
+  totalRows            Int       @default(0)
+  validRows            Int       @default(0)
+  errorRows            Int       @default(0)
+  rowResults           Json      @default("[]")
+  createdAssignmentIds Json      @default("[]")
+  createdById          String
+  committedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  school               School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, createdAt])
+  @@map("salary_bulk_imports")
 }
 
 model Salary {

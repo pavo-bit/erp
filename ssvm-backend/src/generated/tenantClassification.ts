@@ -6018,6 +6018,30 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "SalaryBulkImport": {
+    "model": "SalaryBulkImport",
+    "table": "salary_bulk_imports",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "SalaryComponent": {
     "model": "SalaryComponent",
     "table": "salary_components",
@@ -6044,6 +6068,30 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "one",
         "foreignKeyFields": [
           "assignmentId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "SalaryComponentCatalogue": {
+    "model": "SalaryComponentCatalogue",
+    "table": "salary_component_catalogue",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
         ],
         "referencedFields": [
           "id"
@@ -6799,6 +6847,20 @@ export const TENANT_CLASSIFICATION = {
       {
         "relation": "payrollStatutorySettingHistory",
         "relatedModel": "PayrollStatutorySettingHistory",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "salaryComponentCatalogue",
+        "relatedModel": "SalaryComponentCatalogue",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "salaryBulkImports",
+        "relatedModel": "SalaryBulkImport",
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
@@ -10122,7 +10184,9 @@ export const TENANT_MODEL_NAMES = [
   "RevenueRecognitionEntry",
   "Salary",
   "SalaryAssignment",
+  "SalaryBulkImport",
   "SalaryComponent",
+  "SalaryComponentCatalogue",
   "Scholarship",
   "SchoolArchive",
   "SchoolFeature",
@@ -10323,7 +10387,9 @@ export const TENANT_RLS_MODELS = [
   "RevenueRecognitionEntry",
   "Salary",
   "SalaryAssignment",
+  "SalaryBulkImport",
   "SalaryComponent",
+  "SalaryComponentCatalogue",
   "Scholarship",
   "SchoolArchive",
   "SchoolFeature",
@@ -10524,7 +10590,9 @@ export const TENANT_RLS_TABLES = [
   "RevenueRecognitionEntry",
   "salaries",
   "salary_assignments",
+  "salary_bulk_imports",
   "salary_components",
+  "salary_component_catalogue",
   "scholarships",
   "school_archives",
   "school_features",
