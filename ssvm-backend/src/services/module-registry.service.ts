@@ -26,7 +26,7 @@ export interface ModuleDefinition {
   isCore: boolean; // Core modules cannot be disabled (e.g. ACADEMICS, FINANCE)
   dependencies: string[];
   routePrefixes: string[];
-  portalVisibility: Array<'ERP_ADMIN' | 'SUPER_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT'>;
+  portalVisibility: Array<'ERP_ADMIN' | 'SUPER_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT' | 'HR' | 'ACCOUNTANT'>;
 }
 
 export const CENTRAL_MODULE_REGISTRY: ModuleDefinition[] = [
