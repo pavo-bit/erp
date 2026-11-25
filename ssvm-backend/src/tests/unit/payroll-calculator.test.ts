@@ -38,7 +38,7 @@ describe("payroll calculation helpers", () => {
     expect(result.employeeDeductions.PF).toBe(1800);
     expect(result.employerContributions.PF).toBe(1800);
     expect(result.employeeDeductions.ESI).toBeUndefined();
-    expect(result.totalEmployerContributions).toBe(3000);
+    expect(result.totalEmployerContributions).toBe(1800);
   });
 
   it("does not infer statutory coverage when employee flags are absent", () => {

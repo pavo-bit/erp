@@ -417,7 +417,7 @@ router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async 
   try {
     const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
       const settings = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "enabled", "config" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = \\'LEAVE_POLICY\\' LIMIT 1',
+        'SELECT "enabled", "config" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = \'LEAVE_POLICY\' LIMIT 1',
         schoolId,
       );
       const config = objectValue(settings[0]?.config);
@@ -435,7 +435,7 @@ router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async 
           schoolId, period.start, period.end,
         ),
         tx.$queryRawUnsafe<RawRow[]>(
-          'SELECT l."id", l."requesterId" AS "teacherId", u."id" AS "userId", l."leaveType", l."startDate"::date::text AS "startDate", l."endDate"::date::text AS "endDate" FROM "leave_requests" l INNER JOIN "teachers" t ON t."id" = l."requesterId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE l."requesterType" = \\'TEACHER\\' AND l."status"::text = \\'APPROVED\\' AND l."startDate"::date <= $3::date AND l."endDate"::date >= $2::date',
+          'SELECT l."id", l."requesterId" AS "teacherId", u."id" AS "userId", l."leaveType", l."startDate"::date::text AS "startDate", l."endDate"::date::text AS "endDate" FROM "leave_requests" l INNER JOIN "teachers" t ON t."id" = l."requesterId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE l."requesterType" = \'TEACHER\' AND l."status"::text = \'APPROVED\' AND l."startDate"::date <= $3::date AND l."endDate"::date >= $2::date',
           schoolId, period.start, period.end,
         ),
       ]);
@@ -512,7 +512,7 @@ router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, as
           schoolId, period.start, period.end,
         ),
         tx.$queryRawUnsafe<RawRow[]>(
-          'SELECT u."id" AS "userId", ta."date"::date::text AS "dateKey" FROM "teacher_attendance" ta INNER JOIN "teachers" t ON t."id" = ta."teacherId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE ta."status"::text = \\'ABSENT\\' AND ta."date"::date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM "leave_requests" l WHERE l."requesterType" = \\'TEACHER\\' AND l."requesterId" = t."id" AND l."status"::text = \\'APPROVED\\' AND l."startDate"::date <= ta."date"::date AND l."endDate"::date >= ta."date"::date)',
+          'SELECT u."id" AS "userId", ta."date"::date::text AS "dateKey" FROM "teacher_attendance" ta INNER JOIN "teachers" t ON t."id" = ta."teacherId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE ta."status"::text = \'ABSENT\' AND ta."date"::date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM "leave_requests" l WHERE l."requesterType" = \'TEACHER\' AND l."requesterId" = t."id" AND l."status"::text = \'APPROVED\' AND l."startDate"::date <= ta."date"::date AND l."endDate"::date >= ta."date"::date)',
           schoolId, period.start, period.end,
         ),
       ]);
@@ -674,6 +674,8 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
         for (const assignment of employeeAssignments) {
           const calendarCode = String(assignment.calendarCode || "SCHOOL");
           const monthCalendar = calendarByCode.get(calendarCode) ?? [];
+          const expectedCalendarDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
+          if (monthCalendar.length !== expectedCalendarDays) throw new Error("CALENDAR_INCOMPLETE:" + calendarCode);
           const monthScheduledUnits = monthCalendar
             .filter((day) => String(day.dayType).toUpperCase() === "WORKING")
             .reduce((sum, day) => sum + Number(day.scheduledUnits), 0);
@@ -821,6 +823,10 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
       res.status(422).json({ success: false, error: "No effective salary assignments were found for this payroll period." });
       return;
     }
+    if (message.startsWith("CALENDAR_INCOMPLETE:")) {
+      res.status(422).json({ success: false, error: "The work calendar " + message.split(":")[1] + " does not contain an entry for every day in this payroll month. Complete the calendar before generating payroll." });
+      return;
+    }
     if (message.startsWith("CALENDAR_NOT_CONFIGURED:")) {
       res.status(422).json({ success: false, error: "The work calendar " + message.split(":")[1] + " has no scheduled working days for this month. Configure the school calendar first." });
       return;
@@ -950,7 +956,6 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
       );
       const ledgerConfig = objectValue(settings[0]?.config);
       if (!settings[0]?.enabled || !ledgerConfig.salaryExpenseCode ||
-          !ledgerConfig.employeeDeductionsPayableCode ||
           !(paymentMode === "BANK" ? ledgerConfig.bankAccountCode : ledgerConfig.cashAccountCode)) {
         throw new Error("PAYROLL_LEDGER_CONFIG_REQUIRED");
       }
@@ -969,6 +974,7 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
           Math.abs(roundMoney(gross - deductions - net)) > 0.01) {
         throw new Error("PAYROLL_TOTALS_INVALID");
       }
+      if (deductions > 0 && !ledgerConfig.employeeDeductionsPayableCode) throw new Error("EMPLOYEE_DEDUCTIONS_LEDGER_CONFIG_REQUIRED");
       if (employerContributions > 0 && (!ledgerConfig.employerContributionExpenseCode || !ledgerConfig.employerContributionsPayableCode)) {
         throw new Error("EMPLOYER_LEDGER_CONFIG_REQUIRED");
       }
@@ -1033,6 +1039,7 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
     if (message === "PAYROLL_RUN_NOT_FOUND") return void res.status(404).json({ success: false, error: "Payroll run not found." });
     if (message === "PAYROLL_RUN_NOT_LOCKED") return void res.status(409).json({ success: false, error: "Approve and lock the payroll run before recording payment." });
     if (message === "PAYROLL_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure salary expense, the selected bank/cash account, and employee deduction liability accounts in payroll statutory settings before payment." });
+    if (message === "EMPLOYEE_DEDUCTIONS_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure the employee deductions payable account before posting payroll deductions." });
     if (message === "EMPLOYER_LEDGER_CONFIG_REQUIRED") return void res.status(422).json({ success: false, error: "Configure employer contribution expense and liability accounts before posting payroll with employer contributions." });
     if (message === "PAYROLL_LEDGER_ACCOUNTS_MISSING") return void res.status(422).json({ success: false, error: "One or more configured payroll ledger accounts are missing or inactive. Verify the account codes." });
     if (message === "PAYROLL_TOTALS_INVALID") return void res.status(422).json({ success: false, error: "Payroll totals do not balance. Review the draft before payment." });
@@ -1124,7 +1131,7 @@ router.get("/payslips/:id", authenticate, async (req: AuthRequest, res: Response
   try {
     const rows = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
       tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT i.*, r."month", r."year", r."status" AS "runStatus", s."name" AS "schoolName", s."address" AS "schoolAddress" FROM "payroll_items" i INNER JOIN "payroll_runs" r ON r."id" = i."runId" AND r."schoolId" = i."schoolId" INNER JOIN "schools" s ON s."id" = i."schoolId" WHERE i."schoolId" = $1 AND i."id" = $2 AND i."userId" = $3 AND r."status" = \'LOCKED\' LIMIT 1',
+        'SELECT i.*, r."month", r."year", r."status" AS "runStatus", s."name" AS "schoolName", s."address" AS "schoolAddress" FROM "payroll_items" i INNER JOIN "payroll_runs" r ON r."id" = i."runId" AND r."schoolId" = i."schoolId" INNER JOIN "schools" s ON s."id" = i."schoolId" WHERE i."schoolId" = $1 AND i."id" = $2 AND i."userId" = $3 AND r."status" IN (\'LOCKED\', \'PAID\') LIMIT 1',
         schoolId, String(req.params.id), req.user!.id,
       ),
     );
@@ -1145,7 +1152,7 @@ router.get("/payslips/:id", authenticate, async (req: AuthRequest, res: Response
       ["Net Pay", slip.netPay],
     ].map((entry) => "<tr><td>" + escape(entry[0]) + "</td><td>₹" + Number(entry[1]).toFixed(2) + "</td></tr>").join("");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send("<!doctype html><html><head><meta charset=\"utf-8\"><title>Payslip</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#172033}main{max-width:760px;margin:auto}h1{margin-bottom:4px}table{border-collapse:collapse;width:100%;margin-top:24px}td{border:1px solid #ddd;padding:12px}tr:last-child{font-weight:700;background:#eef2f7}</style></head><body><main><h1>" + escape(slip.schoolName) + "</h1><p>" + escape(slip.schoolAddress) + "</p><h2>Payslip — " + escape(monthName) + "</h2><p>Employee: " + escape(slip.employeeNameSnapshot) + "</p><table>" + rowsHtml + "</table><p>Payroll status: LOCKED</p></main></body></html>");
+    res.send("<!doctype html><html><head><meta charset=\"utf-8\"><title>Payslip</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#172033}main{max-width:760px;margin:auto}h1{margin-bottom:4px}table{border-collapse:collapse;width:100%;margin-top:24px}td{border:1px solid #ddd;padding:12px}tr:last-child{font-weight:700;background:#eef2f7}</style></head><body><main><h1>" + escape(slip.schoolName) + "</h1><p>" + escape(slip.schoolAddress) + "</p><h2>Payslip — " + escape(monthName) + "</h2><p>Employee: " + escape(slip.employeeNameSnapshot) + "</p><table>" + rowsHtml + "</table><p>Payroll status: " + escape(slip.runStatus) + "</p></main></body></html>");
   } catch (error) {
     logger.error({ err: error }, "Render employee payslip failed");
     res.status(500).send("Unable to render payslip.");
