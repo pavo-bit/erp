@@ -79,12 +79,13 @@ export function calculateStatutoryDeductions(input: {
   const esi = input.settings.ESI;
   if (esi?.enabled && profile.esiCovered === true) {
     const wageCeiling = settingNumber(esi, "wageCeiling", 21000);
+    const esiWageBase = statutoryWageBase(input.grossRemuneration, input.basicAndDa);
     const continues = profile.esiContinueForContributionPeriod === true;
-    if (input.grossRemuneration <= wageCeiling || continues) {
+    if (esiWageBase <= wageCeiling || continues) {
       const employeeRate = settingNumber(esi, "employeeRatePercent", 0.75);
       const employerRate = settingNumber(esi, "employerRatePercent", 3.25);
-      deductions.ESI = roundMoney(input.grossRemuneration * employeeRate / 100);
-      employer.ESI = roundMoney(input.grossRemuneration * employerRate / 100);
+      deductions.ESI = roundMoney(esiWageBase * employeeRate / 100);
+      employer.ESI = roundMoney(esiWageBase * employerRate / 100);
     }
   }
 

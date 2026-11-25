@@ -37,8 +37,30 @@ describe("payroll calculation helpers", () => {
     });
     expect(result.employeeDeductions.PF).toBe(1800);
     expect(result.employerContributions.PF).toBe(1800);
-    expect(result.employeeDeductions.ESI).toBeUndefined();
-    expect(result.totalEmployerContributions).toBe(1800);
+    expect(result.employeeDeductions.ESI).toBe(112.5);
+    expect(result.employerContributions.ESI).toBe(487.5);
+    expect(result.totalEmployerContributions).toBe(2287.5);
+  });
+
+  it("tests ESI ceiling and contribution on statutory wage base, not gross pay", () => {
+    const result = calculateStatutoryDeductions({
+      grossRemuneration: 40000,
+      basicAndDa: 15000,
+      month: 11,
+      profile: { esiCovered: true },
+      settings: { ESI: { enabled: true } },
+    });
+    expect(result.employeeDeductions.ESI).toBe(150);
+    expect(result.employerContributions.ESI).toBe(650);
+
+    const aboveCeiling = calculateStatutoryDeductions({
+      grossRemuneration: 45000,
+      basicAndDa: 30000,
+      month: 11,
+      profile: { esiCovered: true },
+      settings: { ESI: { enabled: true } },
+    });
+    expect(aboveCeiling.employeeDeductions.ESI).toBeUndefined();
   });
 
   it("does not infer statutory coverage when employee flags are absent", () => {
