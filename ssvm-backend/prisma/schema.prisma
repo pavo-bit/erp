@@ -1226,6 +1226,8 @@ model PayrollAbsence {
   units       Decimal  @db.Decimal(10, 2)
   isPaid      Boolean  @default(false)
   notes       String?
+  source      String   @default("MANUAL")
+  leaveRequestId String?
   createdById String
   createdAt   DateTime @default(now())
   school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)

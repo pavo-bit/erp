@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router, Response } from "express";
 import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
-import { Prisma } from "@prisma/client";
+import { Prisma, LedgerReferenceType, LedgerModule, LedgerSource } from "@prisma/client";
 import { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import logger from "../lib/logger";
 import { LedgerService } from "../services/ledger.service";
@@ -292,7 +292,7 @@ router.post("/absences", authenticate, payrollEditor, async (req: AuthRequest, r
       );
       if (!employee.length) throw new Error("EMPLOYEE_NOT_FOUND");
       await tx.$executeRawUnsafe(
-        'INSERT INTO "payroll_absences" ("id", "schoolId", "userId", "date", "units", "isPaid", "notes", "createdById", "createdAt") VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, NOW()) ON CONFLICT ("schoolId", "userId", "date") DO UPDATE SET "units" = EXCLUDED."units", "isPaid" = EXCLUDED."isPaid", "notes" = EXCLUDED."notes", "createdById" = EXCLUDED."createdById"',
+        'INSERT INTO "payroll_absences" ("id", "schoolId", "userId", "date", "units", "isPaid", "notes", "createdById", "source", "leaveRequestId", "createdAt") VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, \'MANUAL\', NULL, NOW()) ON CONFLICT ("schoolId", "userId", "date") DO UPDATE SET "units" = EXCLUDED."units", "isPaid" = EXCLUDED."isPaid", "notes" = EXCLUDED."notes", "createdById" = EXCLUDED."createdById", "source" = \'MANUAL\', "leaveRequestId" = NULL',
         randomUUID(), schoolId, userId, date, roundMoney(units), Boolean(req.body?.isPaid), req.body?.notes ? String(req.body.notes).slice(0, 500) : null, req.user!.id,
       );
       await audit(tx, schoolId, req.user!.id, "PAYROLL_ABSENCE_UPSERTED", "PayrollAbsence", userId, { date, units, isPaid: Boolean(req.body?.isPaid) });
@@ -321,6 +321,7 @@ const DEFAULT_STATUTORY: Record<string, { enabled: boolean; config: Record<strin
     employerContributionExpenseCode: "",
     employerContributionsPayableCode: "",
   } },
+  LEAVE_POLICY: { enabled: false, config: { paidLeaveTypes: [], unpaidLeaveTypes: [] } },
 };
 
 router.get("/statutory-settings", authenticate, payrollAccess, async (req: AuthRequest, res: Response) => {
@@ -379,6 +380,175 @@ router.put("/statutory-settings/:code", authenticate, erpAdmin, async (req: Auth
   } catch (error) {
     logger.error({ err: error }, "Update statutory setting failed");
     res.status(500).json({ success: false, error: "Unable to update statutory setting" });
+  }
+});
+
+
+function payrollPeriod(req: AuthRequest): { month: number; year: number; start: string; end: string } | null {
+  const month = Number(req.body?.month);
+  const year = Number(req.body?.year);
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 2020 || year > 2100) return null;
+  return {
+    month, year,
+    start: year + "-" + String(month).padStart(2, "0") + "-01",
+    end: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  };
+}
+
+function eachDate(start: string, end: string): string[] {
+  const values: string[] = [];
+  for (let cursor = start; cursor <= end; ) {
+    values.push(cursor);
+    const next = new Date(cursor + "T00:00:00.000Z");
+    next.setUTCDate(next.getUTCDate() + 1);
+    cursor = next.toISOString().slice(0, 10);
+  }
+  return values;
+}
+
+router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const period = payrollPeriod(req);
+  if (!period) {
+    res.status(400).json({ success: false, error: "Provide a valid payroll month and year." });
+    return;
+  }
+  try {
+    const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const settings = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "enabled", "config" FROM "payroll_statutory_settings" WHERE "schoolId" = $1 AND "code" = \\'LEAVE_POLICY\\' LIMIT 1',
+        schoolId,
+      );
+      const config = objectValue(settings[0]?.config);
+      const paidTypes = Array.isArray(config.paidLeaveTypes) ? config.paidLeaveTypes.map((value: unknown) => String(value).trim().toUpperCase()) : [];
+      const unpaidTypes = Array.isArray(config.unpaidLeaveTypes) ? config.unpaidLeaveTypes.map((value: unknown) => String(value).trim().toUpperCase()) : [];
+      if (!settings[0]?.enabled || (!paidTypes.length && !unpaidTypes.length)) throw new Error("LEAVE_POLICY_REQUIRED");
+
+      const [assignments, calendarRows, leaves] = await Promise.all([
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
+          schoolId, period.start, period.end,
+        ),
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT "calendarCode", "date"::text AS "dateKey", "dayType", "scheduledUnits" FROM "payroll_calendar_days" WHERE "schoolId" = $1 AND "date" BETWEEN $2::date AND $3::date',
+          schoolId, period.start, period.end,
+        ),
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT l."id", l."requesterId" AS "teacherId", u."id" AS "userId", l."leaveType", l."startDate"::date::text AS "startDate", l."endDate"::date::text AS "endDate" FROM "leave_requests" l INNER JOIN "teachers" t ON t."id" = l."requesterId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE l."requesterType" = \\'TEACHER\\' AND l."status"::text = \\'APPROVED\\' AND l."startDate"::date <= $3::date AND l."endDate"::date >= $2::date',
+          schoolId, period.start, period.end,
+        ),
+      ]);
+      const calendars = new Map(calendarRows.map((day) => [String(day.calendarCode) + ":" + dateKey(day.dateKey), day]));
+      const assignmentFor = (userId: string, date: string) =>
+        assignments.find((entry) => String(entry.userId) === userId &&
+          dateKey(entry.effectiveFrom) <= date &&
+          (!entry.effectiveTo || dateKey(entry.effectiveTo) >= date));
+      let synced = 0;
+      let paid = 0;
+      let unpaid = 0;
+      let unclassified = 0;
+      let skippedNonWorking = 0;
+      const seen = new Set<string>();
+
+      for (const leave of leaves) {
+        const type = String(leave.leaveType ?? "").trim().toUpperCase();
+        const isPaid = paidTypes.includes(type);
+        const isUnpaid = unpaidTypes.includes(type);
+        if (!isPaid && !isUnpaid) { unclassified += 1; continue; }
+        const userId = String(leave.userId);
+        const start = dateKey(leave.startDate) > period.start ? dateKey(leave.startDate) : period.start;
+        const end = dateKey(leave.endDate) < period.end ? dateKey(leave.endDate) : period.end;
+        for (const date of eachDate(start, end)) {
+          const unique = userId + ":" + date;
+          if (seen.has(unique)) continue;
+          seen.add(unique);
+          const assignment = assignmentFor(userId, date);
+          const calendarCode = String(assignment?.calendarCode ?? "SCHOOL");
+          const day = calendars.get(calendarCode + ":" + date);
+          if (!day || String(day.dayType).toUpperCase() !== "WORKING" || Number(day.scheduledUnits) <= 0) {
+            skippedNonWorking += 1;
+            continue;
+          }
+          await tx.$executeRawUnsafe(
+            "INSERT INTO \"payroll_absences\" (\"id\", \"schoolId\", \"userId\", \"date\", \"units\", \"isPaid\", \"notes\", \"createdById\", \"source\", \"leaveRequestId\", \"createdAt\") VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, 'LEAVE_REQUEST', $9, NOW()) ON CONFLICT (\"schoolId\", \"userId\", \"date\") DO UPDATE SET \"units\" = EXCLUDED.\"units\", \"isPaid\" = EXCLUDED.\"isPaid\", \"notes\" = EXCLUDED.\"notes\", \"createdById\" = EXCLUDED.\"createdById\", \"source\" = EXCLUDED.\"source\", \"leaveRequestId\" = EXCLUDED.\"leaveRequestId\" WHERE \"payroll_absences\".\"source\" <> 'MANUAL'",
+            randomUUID(), schoolId, userId, date, Number(day.scheduledUnits), isPaid,
+            "Approved " + type + " leave", req.user!.id, String(leave.id),
+          );
+          synced += 1;
+          if (isPaid) paid += 1; else unpaid += 1;
+        }
+      }
+      await audit(tx, schoolId, req.user!.id, "PAYROLL_LEAVE_ABSENCES_SYNCED", "PayrollAbsence", period.start, {
+        month: period.month, year: period.year, synced, paid, unpaid, unclassified, skippedNonWorking,
+      });
+      return { synced, paid, unpaid, unclassified, skippedNonWorking };
+    }, { timeout: 60000 });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof Error && error.message === "LEAVE_POLICY_REQUIRED") return void res.status(422).json({ success: false, error: "Configure paid and unpaid leave types in HR & Payroll compliance settings before syncing approved leave." });
+    logger.error({ err: error }, "Sync approved leave into payroll failed");
+    res.status(500).json({ success: false, error: "Unable to sync approved leave" });
+  }
+});
+
+router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const period = payrollPeriod(req);
+  if (!period) {
+    res.status(400).json({ success: false, error: "Provide a valid payroll month and year." });
+    return;
+  }
+  try {
+    const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const [assignments, calendarRows, attendanceRows] = await Promise.all([
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
+          schoolId, period.start, period.end,
+        ),
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT "calendarCode", "date"::text AS "dateKey", "dayType", "scheduledUnits" FROM "payroll_calendar_days" WHERE "schoolId" = $1 AND "date" BETWEEN $2::date AND $3::date',
+          schoolId, period.start, period.end,
+        ),
+        tx.$queryRawUnsafe<RawRow[]>(
+          'SELECT u."id" AS "userId", ta."date"::date::text AS "dateKey" FROM "teacher_attendance" ta INNER JOIN "teachers" t ON t."id" = ta."teacherId" AND t."schoolId" = $1 INNER JOIN "users" u ON u."id" = t."userId" AND u."schoolId" = $1 WHERE ta."status"::text = \\'ABSENT\\' AND ta."date"::date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM "leave_requests" l WHERE l."requesterType" = \\'TEACHER\\' AND l."requesterId" = t."id" AND l."status"::text = \\'APPROVED\\' AND l."startDate"::date <= ta."date"::date AND l."endDate"::date >= ta."date"::date)',
+          schoolId, period.start, period.end,
+        ),
+      ]);
+      const calendars = new Map(calendarRows.map((day) => [String(day.calendarCode) + ":" + dateKey(day.dateKey), day]));
+      const assignmentFor = (userId: string, date: string) =>
+        assignments.find((entry) => String(entry.userId) === userId &&
+          dateKey(entry.effectiveFrom) <= date &&
+          (!entry.effectiveTo || dateKey(entry.effectiveTo) >= date));
+      let synced = 0;
+      let skippedNonWorking = 0;
+      for (const attendance of attendanceRows) {
+        const userId = String(attendance.userId);
+        const date = dateKey(attendance.dateKey);
+        const assignment = assignmentFor(userId, date);
+        const calendarCode = String(assignment?.calendarCode ?? "SCHOOL");
+        const day = calendars.get(calendarCode + ":" + date);
+        if (!day || String(day.dayType).toUpperCase() !== "WORKING" || Number(day.scheduledUnits) <= 0) {
+          skippedNonWorking += 1;
+          continue;
+        }
+        await tx.$executeRawUnsafe(
+          "INSERT INTO \"payroll_absences\" (\"id\", \"schoolId\", \"userId\", \"date\", \"units\", \"isPaid\", \"notes\", \"createdById\", \"source\", \"leaveRequestId\", \"createdAt\") VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, 'ATTENDANCE', NULL, NOW()) ON CONFLICT (\"schoolId\", \"userId\", \"date\") DO UPDATE SET \"units\" = EXCLUDED.\"units\", \"isPaid\" = EXCLUDED.\"isPaid\", \"notes\" = EXCLUDED.\"notes\", \"createdById\" = EXCLUDED.\"createdById\", \"source\" = EXCLUDED.\"source\", \"leaveRequestId\" = EXCLUDED.\"leaveRequestId\" WHERE \"payroll_absences\".\"source\" <> 'MANUAL'",
+          randomUUID(), schoolId, userId, date, Number(day.scheduledUnits), false,
+          "Imported from teacher attendance", req.user!.id,
+        );
+        synced += 1;
+      }
+      await audit(tx, schoolId, req.user!.id, "PAYROLL_ATTENDANCE_ABSENCES_SYNCED", "PayrollAbsence", period.start, {
+        month: period.month, year: period.year, synced, skippedNonWorking,
+      });
+      return { synced, skippedNonWorking, employeesCovered: new Set(attendanceRows.map((row) => String(row.userId))).size };
+    }, { timeout: 60000 });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    logger.error({ err: error }, "Sync teacher attendance into payroll failed");
+    res.status(500).json({ success: false, error: "Unable to sync teacher attendance" });
   }
 });
 
@@ -838,11 +1008,12 @@ router.post("/runs/:id/pay", authenticate, erpAdmin, async (req: AuthRequest, re
       }
       const ledgerTxn = await LedgerService.postTransaction({
         schoolId,
-        referenceType: "SALARY",
+        referenceType: LedgerReferenceType.SALARY,
         referenceId: runId,
-        sourceModule: "PAYROLL",
+        sourceModule: LedgerModule.PAYROLL,
         description: "Payroll payout for " + String(run.month) + "/" + String(run.year) + " — " + paymentReference,
         postingDate,
+        source: LedgerSource.USER,
         createdBy: req.user!.id,
         entries,
       }, tx);
@@ -920,7 +1091,7 @@ router.get("/payslips/me", authenticate, async (req: AuthRequest, res: Response)
   try {
     const slips = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
       tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT i."id", i."employeeNameSnapshot", i."basicPay", i."grossEarnings", i."statutoryDeductions", i."otherDeductions", i."netPay", r."month", r."year", r."status", r."lockedAt" FROM "payroll_items" i INNER JOIN "payroll_runs" r ON r."id" = i."runId" AND r."schoolId" = i."schoolId" WHERE i."schoolId" = $1 AND i."userId" = $2 AND r."status" = \'LOCKED\' ORDER BY r."year" DESC, r."month" DESC',
+        'SELECT i."id", i."employeeNameSnapshot", i."basicPay", i."grossEarnings", i."statutoryDeductions", i."otherDeductions", i."netPay", r."month", r."year", r."status", r."lockedAt" FROM "payroll_items" i INNER JOIN "payroll_runs" r ON r."id" = i."runId" AND r."schoolId" = i."schoolId" WHERE i."schoolId" = $1 AND i."userId" = $2 AND r."status" IN (\'LOCKED\', \'PAID\') ORDER BY r."year" DESC, r."month" DESC',
         schoolId, req.user!.id,
       ),
     );

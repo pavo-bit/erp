@@ -42,6 +42,12 @@ export default function HRPage() {
   const [esiCovered, setEsiCovered] = useState(false);
   const [pfVoluntary, setPfVoluntary] = useState(false);
   const [tdsMonthly, setTdsMonthly] = useState("0");
+  const [paidLeaveTypes, setPaidLeaveTypes] = useState("");
+  const [unpaidLeaveTypes, setUnpaidLeaveTypes] = useState("");
+  const [absenceUserId, setAbsenceUserId] = useState("");
+  const [absenceDate, setAbsenceDate] = useState(now.toISOString().slice(0, 10));
+  const [absenceUnits, setAbsenceUnits] = useState("1");
+  const [absencePaid, setAbsencePaid] = useState(false);
   const [ledgerConfig, setLedgerConfig] = useState<Record<string, string>>({
     salaryExpenseCode: "5010-SAL", bankAccountCode: "1010-BANK", cashAccountCode: "1020-CASH",
     employeeDeductionsPayableCode: "", employerContributionExpenseCode: "", employerContributionsPayableCode: "",
@@ -50,17 +56,20 @@ export default function HRPage() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await Promise.all([
+      const [employeeRows, assignmentRows, runRows, settingRows] = await Promise.all([
         apiCall("/api/v1/hr/payroll/employees", "GET") as Promise<Employee[]>,
         apiCall("/api/v1/hr/payroll/assignments", "GET") as Promise<Assignment[]>,
         apiCall("/api/v1/hr/payroll/runs", "GET") as Promise<Run[]>,
         apiCall("/api/v1/hr/payroll/statutory-settings", "GET") as Promise<Setting[]>,
-      ]);
-      setEmployees(Array.isArray(result[0]) ? result[0] : []);
-      setAssignments(Array.isArray(result[1]) ? result[1] : []);
-      setRuns(Array.isArray(result[2]) ? result[2] : []);
-      setSettings(Array.isArray(result[3]) ? result[3] : []);
-      const ledger = result[3]?.find((setting) => setting.code === "LEDGER");
+      ]) as [Employee[], Assignment[], Run[], Setting[]];
+      setEmployees(Array.isArray(employeeRows) ? employeeRows : []);
+      setAssignments(Array.isArray(assignmentRows) ? assignmentRows : []);
+      setRuns(Array.isArray(runRows) ? runRows : []);
+      setSettings(Array.isArray(settingRows) ? settingRows : []);
+      const ledger = settingRows?.find((setting) => setting.code === "LEDGER");
+      const leavePolicy = settingRows?.find((setting) => setting.code === "LEAVE_POLICY");
+      setPaidLeaveTypes(Array.isArray(leavePolicy?.config.paidLeaveTypes) ? leavePolicy.config.paidLeaveTypes.map(String).join(", ") : "");
+      setUnpaidLeaveTypes(Array.isArray(leavePolicy?.config.unpaidLeaveTypes) ? leavePolicy.config.unpaidLeaveTypes.map(String).join(", ") : "");
       if (ledger) setLedgerConfig((previous) => ({ ...previous, ...Object.fromEntries(Object.entries(ledger.config).map(([key, value]) => [key, String(value ?? "")])) }));
     } catch (error) {
       setMessage((error as Error).message);
@@ -141,6 +150,27 @@ export default function HRPage() {
     await refresh();
   });
 
+  const syncLeave = () => perform(async () => {
+    const result = await apiCall("/api/v1/hr/payroll/absences/sync-approved-leave", "POST", { month, year }) as { synced: number; paid: number; unpaid: number; unclassified: number; skippedNonWorking: number };
+    setMessage("Approved teacher leave synced: " + result.synced + " entries (" + result.paid + " paid, " + result.unpaid + " unpaid); " + result.unclassified + " unclassified leave types skipped.");
+  });
+
+  const syncAttendance = () => perform(async () => {
+    const result = await apiCall("/api/v1/hr/payroll/absences/sync-teacher-attendance", "POST", { month, year }) as { synced: number; skippedNonWorking: number };
+    setMessage("Teacher ABSENT attendance synced: " + result.synced + " LOP entries; " + result.skippedNonWorking + " entries fell on non-working or unconfigured calendar days.");
+  });
+
+  const saveManualAbsence = () => perform(async () => {
+    if (!absenceUserId) throw new Error("Select an employee for the absence adjustment.");
+    await apiCall("/api/v1/hr/payroll/absences", "POST", { userId: absenceUserId, date: absenceDate, units: Number(absenceUnits), isPaid: absencePaid, notes: "Manual payroll absence/leave adjustment" });
+    setMessage("Absence adjustment saved.");
+  });
+
+  const saveLeavePolicy = () => saveSetting("LEAVE_POLICY", true, {
+    paidLeaveTypes: paidLeaveTypes.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean),
+    unpaidLeaveTypes: unpaidLeaveTypes.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean),
+  });
+
   const saveCalendar = () => perform(async () => {
     await apiCall("/api/v1/hr/payroll/calendar", "PUT", { calendarCode, days: calendarDraft });
     setMessage("School calendar saved. Only scheduled WORKING units count toward loss-of-pay.");
@@ -188,7 +218,7 @@ export default function HRPage() {
               <label className="text-sm font-medium">Year<input type="number" value={year} onChange={(event)=>setYear(Number(event.target.value))} className="mt-1 block w-28 rounded-lg border border-slate-300 px-3 py-2" /></label>
               <button type="button" disabled={busy} onClick={() => void generateRun()} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Plus className="mr-1 inline h-4 w-4" />Generate draft</button>
             </div>
-            <p className="text-xs text-slate-500">A draft uses salary history, configured calendar units, entered unpaid absences and enabled statutory rules. Calendar days must be configured before payroll generation.</p>
+            <p className="mb-4 text-xs text-slate-500">A draft uses salary history, configured calendar units, synced teacher attendance, classified approved leave, manual non-teaching absences and enabled statutory rules. Calendar days must be configured before payroll generation.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void syncAttendance()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync teacher attendance</button><button type="button" disabled={busy} onClick={()=>void syncLeave()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Sync approved teacher leave</button></div>
           </section>
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold text-slate-900">Monthly payroll history</h2></div>
@@ -254,12 +284,18 @@ export default function HRPage() {
             <label className="text-xs">Units<input type="number" min="0" max="2" step="0.5" disabled={day.dayType!=="WORKING"} value={day.scheduledUnits} onChange={(event)=>setCalendarDraft((days)=>days.map((value,position)=>position===index?{...value,scheduledUnits:Number(event.target.value)}:value))} className="mt-1 w-full rounded border border-slate-300 px-2 py-1" /></label>
             <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={day.isPaid} onChange={(event)=>setCalendarDraft((days)=>days.map((value,position)=>position===index?{...value,isPaid:event.target.checked}:value))} />Paid</label>
           </div>)}</div>
+          <div className="border-t border-slate-100 p-5"><h3 className="mb-3 font-bold">Manual staff absence adjustment</h3><div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <select value={absenceUserId} onChange={(event)=>setAbsenceUserId(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2"><option value="">Select staff member</option>{employees.map((employee)=><option key={employee.id} value={employee.id}>{employee.name}</option>)}</select>
+            <input type="date" value={absenceDate} onChange={(event)=>setAbsenceDate(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <input type="number" min="0.5" max="2" step="0.5" value={absenceUnits} onChange={(event)=>setAbsenceUnits(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <button type="button" disabled={busy} onClick={()=>void saveManualAbsence()} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Save absence</button>
+          </div><label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={absencePaid} onChange={(event)=>setAbsencePaid(event.target.checked)} />Paid leave/absence (not deducted as LOP)</label></div>
         </section>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="mb-2 flex items-center gap-2 font-bold"><ShieldCheck className="h-5 w-5" />Statutory deductions</h2><p className="mb-4 text-sm text-slate-500">PF/ESI are disabled by default. Enable only after verifying the establishment registration and each employee’s coverage.</p>
             {["PF","ESI","PT","TDS"].map((code)=>{const setting=settings.find((value)=>value.code===code);const descriptions:Record<string,string>={PF:"12% employee + 12% employer; ₹25,000 default wage ceiling.",ESI:"0.75% employee + 3.25% employer; ₹21,000 default ceiling.",PT:"Odisha professional tax schedule.",TDS:"Uses each employee’s reviewed monthly withholding amount."};return <div key={code} className="flex items-center justify-between border-t border-slate-100 py-4"><div><p className="font-semibold">{code}</p><p className="text-xs text-slate-500">{descriptions[code]}</p></div><button type="button" onClick={()=>void saveSetting(code,!setting?.enabled)} className={"rounded-full px-4 py-2 text-xs font-bold "+(setting?.enabled?"bg-emerald-100 text-emerald-700":"bg-slate-100 text-slate-600")}>{setting?.enabled?"Enabled":"Disabled"}</button></div>;})}
-            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Confirm statutory applicability, coverage, current rates, declarations and registrations with your payroll professional before enabling deductions.</p>
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Confirm statutory applicability, coverage, current rates, declarations and registrations with your payroll professional before enabling deductions.</p><div className="mt-5 border-t border-slate-100 pt-4"><h3 className="mb-2 font-semibold">Approved leave-type policy</h3><p className="mb-3 text-xs text-slate-500">Comma-separated leaveType codes. Only leave types explicitly classified as paid or unpaid are imported; unknown types are skipped rather than deducted.</p><label className="mb-3 block text-sm">Paid leave types<input value={paidLeaveTypes} onChange={(event)=>setPaidLeaveTypes(event.target.value)} placeholder="CASUAL, SICK, EARNED" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" /></label><label className="block text-sm">Unpaid leave types<input value={unpaidLeaveTypes} onChange={(event)=>setUnpaidLeaveTypes(event.target.value)} placeholder="LOSS_OF_PAY, UNPAID" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" /></label><button type="button" disabled={!isErpAdmin||busy} onClick={()=>void saveLeavePolicy()} className="mt-3 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-40">Save leave-type policy</button></div>
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="mb-2 font-bold">Ledger account mapping</h2><p className="mb-4 text-sm text-slate-500">Required before payment recording. The real bank/cash transfer must already be completed outside the ERP.</p>
             {([
