@@ -1102,21 +1102,29 @@ model AdmissionLog {
 
 
 model SalaryAssignment {
-  id               String           @id @default(cuid())
-  schoolId         String
-  userId           String
-  effectiveFrom    DateTime         @db.Date
-  effectiveTo      DateTime?        @db.Date
-  basicPay         Decimal          @db.Decimal(14, 2)
-  payFrequency     String           @default("MONTHLY")
-  currencyCode     String           @default("INR")
-  calendarCode     String           @default("SCHOOL")
-  statutoryProfile Json             @default("{}")
-  status           String           @default("ACTIVE")
-  createdById      String
-  createdAt        DateTime         @default(now())
-  school           School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  components       SalaryComponent[]
+  id                   String            @id @default(cuid())
+  schoolId             String
+  userId               String
+  effectiveFrom        DateTime          @db.Date
+  effectiveTo          DateTime?         @db.Date
+  basicPay             Decimal           @db.Decimal(14, 2)
+  payFrequency         String            @default("MONTHLY")
+  currencyCode         String            @default("INR")
+  calendarCode         String            @default("SCHOOL")
+  statutoryProfile     Json              @default("{}")
+  status               String            @default("PENDING_APPROVAL")
+  version              Int               @default(1)
+  previousAssignmentId String?
+  createdById          String
+  approvedById         String?
+  approvedAt           DateTime?
+  rejectedById         String?
+  rejectedAt           DateTime?
+  rejectionReason      String?
+  supersededAt         DateTime?
+  createdAt            DateTime          @default(now())
+  school               School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  components           SalaryComponent[]
 
   @@index([schoolId, userId, effectiveFrom])
   @@index([schoolId, status])

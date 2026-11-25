@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiCall } from "@/lib/api-hooks";
 
 type Employee = { id: string; name: string; role: string; employeeId?: string };
-type Assignment = { id: string; userId: string; employeeName: string; employeeRole: string; basicPay: number | string; effectiveFrom: string; effectiveTo?: string | null; calendarCode: string; components?: Array<{ code: string }> };
+type Assignment = { id: string; userId: string; employeeName: string; employeeRole: string; basicPay: number | string; effectiveFrom: string; effectiveTo?: string | null; calendarCode: string; status: string; version?: number; rejectionReason?: string | null; components?: Array<{ code: string }> };
 type Run = { id: string; month: number; year: number; status: string; totalGross: number | string; totalDeductions: number | string; totalNet: number | string; paymentReference?: string | null };
 type CalendarDay = { date: string; dayType: "WORKING" | "PAID_HOLIDAY" | "UNPAID_HOLIDAY" | "NON_WORKING"; scheduledUnits: number; isPaid: boolean; note?: string };
 type Setting = { code: string; enabled: boolean; config: Record<string, unknown> };
@@ -114,8 +114,21 @@ export default function HRPage() {
       userId: employeeId, effectiveFrom, basicPay: Number(basicPay), calendarCode, components,
       statutoryProfile: { pfCovered, esiCovered, pfVoluntaryAboveCeiling: pfVoluntary, tdsMonthlyAmount: Number(tdsMonthly) || 0 },
     });
-    setMessage("Salary revision saved. Previous salary history is retained.");
+    setMessage("Salary revision submitted for independent ERP Admin approval.");
     setBasicPay(""); setHra(""); setPfCovered(false); setEsiCovered(false); setPfVoluntary(false); setTdsMonthly("0");
+    await refresh();
+  });
+
+  const decideAssignment = (assignment: Assignment, action: "approve" | "reject") => perform(async () => {
+    if (action === "reject") {
+      const reason = window.prompt("Enter rejection reason for this salary revision:");
+      if (!reason) return;
+      await apiCall("/api/v1/hr/payroll/assignments/" + assignment.id + "/reject", "POST", { reason });
+      setMessage("Salary revision rejected.");
+    } else {
+      await apiCall("/api/v1/hr/payroll/assignments/" + assignment.id + "/approve", "POST", {});
+      setMessage("Salary revision approved.");
+    }
     await refresh();
   });
 
@@ -263,9 +276,9 @@ export default function HRPage() {
               <button type="button" disabled={busy} onClick={()=>void saveAssignment()} className="w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Save effective-dated salary revision</button>
             </div>
           </section>
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold">Salary history</h2><p className="text-xs text-slate-500">Salary revisions preserve previous amounts and effective dates.</p></div>
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>{["Employee","Role","Basic/month","Effective","Calendar","Components"].map((v)=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
-              <tbody>{assignments.map((assignment)=><tr key={assignment.id} className="border-t border-slate-100"><td className="px-4 py-3 font-semibold">{assignment.employeeName}</td><td className="px-4 py-3">{assignment.employeeRole}</td><td className="px-4 py-3">{money(assignment.basicPay)}</td><td className="px-4 py-3">{String(assignment.effectiveFrom).slice(0,10)}{assignment.effectiveTo?" – "+String(assignment.effectiveTo).slice(0,10):" – Active"}</td><td className="px-4 py-3">{assignment.calendarCode}</td><td className="px-4 py-3">{assignment.components?.length??0}</td></tr>)}</tbody>
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold">Salary history</h2><p className="text-xs text-slate-500">New revisions require independent ERP Admin approval before entering payroll.</p></div>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>{["Employee","Role","Basic/month","Effective","Calendar","Status","Actions"].map((v)=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
+              <tbody>{assignments.map((assignment)=><tr key={assignment.id} className="border-t border-slate-100"><td className="px-4 py-3 font-semibold">{assignment.employeeName}</td><td className="px-4 py-3">{assignment.employeeRole}</td><td className="px-4 py-3">{money(assignment.basicPay)}</td><td className="px-4 py-3">{String(assignment.effectiveFrom).slice(0,10)}{assignment.effectiveTo?" – "+String(assignment.effectiveTo).slice(0,10):" – Open"}</td><td className="px-4 py-3">{assignment.calendarCode}</td><td className="px-4 py-3"><StatusBadge status={assignment.status||"ACTIVE"} color={assignment.status==="ACTIVE"?"#059669":assignment.status==="APPROVED"?"#2563EB":assignment.status==="REJECTED"?"#DC2626":assignment.status==="SUPERSEDED"?"#64748B":"#D97706"} />{assignment.rejectionReason&&<p className="mt-1 text-xs text-red-600">{assignment.rejectionReason}</p>}</td><td className="px-4 py-3">{isErpAdmin&&assignment.status==="PENDING_APPROVAL"?<div className="flex gap-2"><button type="button" onClick={()=>void decideAssignment(assignment,"approve")} className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white">Approve</button><button type="button" onClick={()=>void decideAssignment(assignment,"reject")} className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600">Reject</button></div>:<span className="text-xs text-slate-400">v{assignment.version??1}</span>}</td></tr>)}</tbody>
             </table></div>
           </section>
         </div>

@@ -119,7 +119,7 @@ router.get("/assignments", authenticate, payrollAccess, async (req: AuthRequest,
   try {
     const assignments = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
       tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT a."id", a."userId", u."name" AS "employeeName", u."email", u."employeeId", u."department", u.role::text AS "employeeRole", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."payFrequency", a."currencyCode", a."calendarCode", a."statutoryProfile", a."status", a."createdAt", COALESCE((SELECT json_agg(json_build_object(\'id\', c."id", \'code\', c."code", \'name\', c."name", \'kind\', c."kind", \'calculation\', c."calculation", \'amount\', c."amount", \'percentage\', c."percentage", \'isActive\', c."isActive", \'sortOrder\', c."sortOrder") ORDER BY c."sortOrder") FROM "salary_components" c WHERE c."assignmentId" = a."id" AND c."schoolId" = a."schoolId"), \'[]\'::json) AS "components" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 ORDER BY a."effectiveFrom" DESC, u."name" ASC LIMIT 500',
+        'SELECT a."id", a."userId", u."name" AS "employeeName", u."email", u."employeeId", u."department", u.role::text AS "employeeRole", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."payFrequency", a."currencyCode", a."calendarCode", a."statutoryProfile", a."status", a."version", a."previousAssignmentId", a."createdById", a."approvedById", a."approvedAt", a."rejectedById", a."rejectedAt", a."rejectionReason", a."supersededAt", a."createdAt", COALESCE((SELECT json_agg(json_build_object(\'id\', c."id", \'code\', c."code", \'name\', c."name", \'kind\', c."kind", \'calculation\', c."calculation", \'amount\', c."amount", \'percentage\', c."percentage", \'isActive\', c."isActive", \'sortOrder\', c."sortOrder") ORDER BY c."sortOrder") FROM "salary_components" c WHERE c."assignmentId" = a."id" AND c."schoolId" = a."schoolId"), \'[]\'::json) AS "components" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 ORDER BY a."effectiveFrom" DESC, a."version" DESC, u."name" ASC LIMIT 500',
         schoolId,
       ),
     );
@@ -166,22 +166,21 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
       await assertEligibleEmployeeInTx(tx, schoolId, userId);
 
       const history = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT "id", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "userId" = $2 ORDER BY "effectiveFrom" DESC FOR UPDATE',
+        'SELECT "id", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo", "status", "version" FROM "salary_assignments" WHERE "schoolId" = $1 AND "userId" = $2 ORDER BY "version" DESC, "effectiveFrom" DESC FOR UPDATE',
         schoolId, userId,
       );
-      const future = history.find((entry) => dateKey(entry.effectiveFrom) >= effectiveFrom);
-      if (future) throw new Error("SALARY_ASSIGNMENT_DATE_CONFLICT");
-      const previous = history[0];
-      if (previous && (!previous.effectiveTo || dateKey(previous.effectiveTo) >= effectiveFrom)) {
-        await tx.$executeRawUnsafe(
-          'UPDATE "salary_assignments" SET "effectiveTo" = ($3::date - INTERVAL \'1 day\')::date WHERE "id" = $1 AND "schoolId" = $2',
-          previous.id, schoolId, effectiveFrom,
-        );
-      }
+      const blocking = history.find((entry) =>
+        ["PENDING_APPROVAL", "APPROVED", "ACTIVE"].includes(String(entry.status)) &&
+        dateKey(entry.effectiveFrom) >= effectiveFrom,
+      );
+      if (blocking) throw new Error("SALARY_ASSIGNMENT_DATE_CONFLICT");
+
+      const nextVersion = history.reduce((max, entry) => Math.max(max, Number(entry.version ?? 0)), 0) + 1;
+      const previousActive = history.find((entry) => ["ACTIVE", "APPROVED"].includes(String(entry.status)));
 
       await tx.$executeRawUnsafe(
-        'INSERT INTO "salary_assignments" ("id", "schoolId", "userId", "effectiveFrom", "basicPay", "payFrequency", "currencyCode", "calendarCode", "statutoryProfile", "status", "createdById", "createdAt") VALUES ($1, $2, $3, $4::date, $5, \'MONTHLY\', \'INR\', $6, $7::jsonb, \'ACTIVE\', $8, NOW())',
-        assignmentId, schoolId, userId, effectiveFrom, roundMoney(basicPay), calendarCode, jsonValue(statutoryProfile, {}), req.user!.id,
+        'INSERT INTO "salary_assignments" ("id", "schoolId", "userId", "effectiveFrom", "basicPay", "payFrequency", "currencyCode", "calendarCode", "statutoryProfile", "status", "version", "previousAssignmentId", "createdById", "createdAt") VALUES ($1, $2, $3, $4::date, $5, \'MONTHLY\', \'INR\', $6, $7::jsonb, \'PENDING_APPROVAL\', $8, $9, $10, NOW())',
+        assignmentId, schoolId, userId, effectiveFrom, roundMoney(basicPay), calendarCode, jsonValue(statutoryProfile, {}), nextVersion, previousActive ? String(previousActive.id) : null, req.user!.id,
       );
 
       for (let index = 0; index < components.length; index += 1) {
@@ -200,23 +199,139 @@ router.post("/assignments", authenticate, payrollEditor, async (req: AuthRequest
         userId, effectiveFrom, basicPay: roundMoney(basicPay), componentCount: components.length,
       });
     });
-    res.status(201).json({ success: true, data: { id: assignmentId } });
+    res.status(201).json({ success: true, data: { id: assignmentId, status: "PENDING_APPROVAL" } });
   } catch (error) {
     if (error instanceof EmployeeEligibilityError) {
       res.status(error.statusCode).json({ success: false, error: error.message, code: error.code });
       return;
     }
     const message = error instanceof Error ? error.message : "";
+    const pgCode = (error as { code?: string })?.code;
     if (message === "EMPLOYEE_NOT_FOUND") {
       res.status(404).json({ success: false, error: "Employee does not exist in this school." });
       return;
     }
-    if (message === "SALARY_ASSIGNMENT_DATE_CONFLICT") {
-      res.status(409).json({ success: false, error: "A salary assignment already exists on or after this effective date. Add a later revision instead." });
+    if (message === "SALARY_ASSIGNMENT_DATE_CONFLICT" || pgCode === "23505") {
+      res.status(409).json({ success: false, error: "A pending, approved, or active salary assignment already exists on or after this effective date." });
       return;
     }
     logger.error({ err: error }, "Create salary assignment failed");
     res.status(500).json({ success: false, error: "Unable to create salary assignment" });
+  }
+});
+
+router.post("/assignments/:id/approve", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const assignmentId = String(req.params.id);
+  const todayKey = new Date().toISOString().slice(0, 10);
+
+  try {
+    const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const targetRows = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "userId", "effectiveFrom"::text AS "effectiveFrom", "status", "createdById" FROM "salary_assignments" WHERE "schoolId" = $1 AND "id" = $2 FOR UPDATE',
+        schoolId, assignmentId,
+      );
+      const target = targetRows[0];
+      if (!target) throw new Error("ASSIGNMENT_NOT_FOUND");
+      if (target.status !== "PENDING_APPROVAL") throw new Error("ASSIGNMENT_NOT_PENDING");
+      if (target.createdById === req.user!.id) throw new Error("MAKER_CANNOT_APPROVE");
+
+      const employeeId = String(target.userId);
+      await assertEligibleEmployeeInTx(tx, schoolId, employeeId);
+
+      const effectiveFrom = dateKey(target.effectiveFrom);
+      const history = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo", "status" FROM "salary_assignments" WHERE "schoolId" = $1 AND "userId" = $2 AND "id" <> $3 ORDER BY "effectiveFrom" DESC FOR UPDATE',
+        schoolId, employeeId, assignmentId,
+      );
+
+      const conflict = history.find((entry) =>
+        ["APPROVED", "ACTIVE"].includes(String(entry.status)) &&
+        dateKey(entry.effectiveFrom) >= effectiveFrom,
+      );
+      if (conflict) throw new Error("SALARY_ASSIGNMENT_DATE_CONFLICT");
+
+      const nextStatus = effectiveFrom <= todayKey ? "ACTIVE" : "APPROVED";
+      const previous = history.find((entry) =>
+        ["APPROVED", "ACTIVE"].includes(String(entry.status)) &&
+        dateKey(entry.effectiveFrom) < effectiveFrom,
+      );
+      if (previous) {
+        const supersedePrevious = nextStatus === "ACTIVE" && String(previous.status) === "ACTIVE";
+        await tx.$executeRawUnsafe(
+          'UPDATE "salary_assignments" SET "effectiveTo" = ($3::date - INTERVAL \'1 day\')::date, "status" = CASE WHEN $4 THEN \'SUPERSEDED\' ELSE "status" END, "supersededAt" = CASE WHEN $4 THEN NOW() ELSE "supersededAt" END WHERE "id" = $1 AND "schoolId" = $2',
+          previous.id, schoolId, effectiveFrom, supersedePrevious,
+        );
+      }
+
+      await tx.$executeRawUnsafe(
+        'UPDATE "salary_assignments" SET "status" = $3, "approvedById" = $4, "approvedAt" = NOW() WHERE "id" = $1 AND "schoolId" = $2',
+        assignmentId, schoolId, nextStatus, req.user!.id,
+      );
+
+      await audit(tx, schoolId, req.user!.id, "SALARY_ASSIGNMENT_APPROVED", "SalaryAssignment", assignmentId, {
+        userId: employeeId, effectiveFrom, status: nextStatus, previousAssignmentId: previous?.id ?? null,
+      });
+
+      return { id: assignmentId, status: nextStatus };
+    });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof EmployeeEligibilityError) {
+      res.status(error.statusCode).json({ success: false, error: error.message, code: error.code });
+      return;
+    }
+    const message = error instanceof Error ? error.message : "";
+    if (message === "ASSIGNMENT_NOT_FOUND") return void res.status(404).json({ success: false, error: "Salary assignment not found." });
+    if (message === "ASSIGNMENT_NOT_PENDING") return void res.status(409).json({ success: false, error: "Only pending salary assignments can be approved." });
+    if (message === "MAKER_CANNOT_APPROVE") return void res.status(403).json({ success: false, error: "Maker-checker rule: the person who created the salary assignment cannot approve it." });
+    if (message === "SALARY_ASSIGNMENT_DATE_CONFLICT") return void res.status(409).json({ success: false, error: "An active or approved salary assignment already exists on or after this effective date." });
+    logger.error({ err: error }, "Approve salary assignment failed");
+    res.status(500).json({ success: false, error: "Unable to approve salary assignment" });
+  }
+});
+
+router.post("/assignments/:id/reject", authenticate, erpAdmin, async (req: AuthRequest, res: Response) => {
+  const schoolId = requireSchool(req, res);
+  if (!schoolId) return;
+  const assignmentId = String(req.params.id);
+  const reason = String(req.body?.reason ?? req.body?.rejectionReason ?? "").trim();
+  if (reason.length < 3 || reason.length > 500) {
+    res.status(400).json({ success: false, error: "Provide a rejection reason (3–500 characters)." });
+    return;
+  }
+
+  try {
+    const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+      const rows = await tx.$queryRawUnsafe<RawRow[]>(
+        'SELECT "id", "userId", "status", "createdById" FROM "salary_assignments" WHERE "schoolId" = $1 AND "id" = $2 FOR UPDATE',
+        schoolId, assignmentId,
+      );
+      const target = rows[0];
+      if (!target) throw new Error("ASSIGNMENT_NOT_FOUND");
+      if (target.status !== "PENDING_APPROVAL") throw new Error("ASSIGNMENT_NOT_PENDING");
+      if (target.createdById === req.user!.id) throw new Error("MAKER_CANNOT_REJECT");
+
+      await tx.$executeRawUnsafe(
+        'UPDATE "salary_assignments" SET "status" = \'REJECTED\', "rejectedById" = $3, "rejectedAt" = NOW(), "rejectionReason" = $4 WHERE "id" = $1 AND "schoolId" = $2',
+        assignmentId, schoolId, req.user!.id, reason,
+      );
+
+      await audit(tx, schoolId, req.user!.id, "SALARY_ASSIGNMENT_REJECTED", "SalaryAssignment", assignmentId, {
+        userId: target.userId, reason,
+      });
+
+      return { id: assignmentId, status: "REJECTED", rejectionReason: reason };
+    });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "ASSIGNMENT_NOT_FOUND") return void res.status(404).json({ success: false, error: "Salary assignment not found." });
+    if (message === "ASSIGNMENT_NOT_PENDING") return void res.status(409).json({ success: false, error: "Only pending salary assignments can be rejected." });
+    if (message === "MAKER_CANNOT_REJECT") return void res.status(403).json({ success: false, error: "Maker-checker rule: the person who created the salary assignment cannot reject it." });
+    logger.error({ err: error }, "Reject salary assignment failed");
+    res.status(500).json({ success: false, error: "Unable to reject salary assignment" });
   }
 });
 
@@ -434,7 +549,7 @@ router.post("/absences/sync-approved-leave", authenticate, payrollEditor, async 
 
       const [assignments, calendarRows, leaves] = await Promise.all([
         tx.$queryRawUnsafe<RawRow[]>(
-          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
+          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "status" IN (\'ACTIVE\', \'APPROVED\', \'SUPERSEDED\') AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
           schoolId, period.start, period.end,
         ),
         tx.$queryRawUnsafe<RawRow[]>(
@@ -511,7 +626,7 @@ router.post("/absences/sync-teacher-attendance", authenticate, payrollEditor, as
     const result = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
       const [assignments, calendarRows, attendanceRows] = await Promise.all([
         tx.$queryRawUnsafe<RawRow[]>(
-          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
+          'SELECT "userId", "calendarCode", "effectiveFrom"::text AS "effectiveFrom", "effectiveTo"::text AS "effectiveTo" FROM "salary_assignments" WHERE "schoolId" = $1 AND "status" IN (\'ACTIVE\', \'APPROVED\', \'SUPERSEDED\') AND "effectiveFrom" <= $3::date AND ("effectiveTo" IS NULL OR "effectiveTo" >= $2::date) ORDER BY "effectiveFrom"',
           schoolId, period.start, period.end,
         ),
         tx.$queryRawUnsafe<RawRow[]>(
@@ -599,7 +714,7 @@ router.post("/runs", authenticate, payrollEditor, async (req: AuthRequest, res: 
 
       const eligibleRoles = [...ELIGIBLE_EMPLOYEE_ROLES];
       const assignments = await tx.$queryRawUnsafe<RawRow[]>(
-        'SELECT a."id", a."userId", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."calendarCode", a."statutoryProfile", u."name" AS "employeeName", u."employeeId" AS "employeeId", u.role::text AS "employeeRole" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 AND a."status" = \'ACTIVE\' AND u."isActive" = TRUE AND u."deletedAt" IS NULL AND u.role::text = ANY($4::text[]) AND a."effectiveFrom" <= $3::date AND (a."effectiveTo" IS NULL OR a."effectiveTo" >= $2::date) ORDER BY a."userId", a."effectiveFrom"',
+        'SELECT a."id", a."userId", a."effectiveFrom"::text AS "effectiveFrom", a."effectiveTo"::text AS "effectiveTo", a."basicPay", a."calendarCode", a."statutoryProfile", u."name" AS "employeeName", u."employeeId" AS "employeeId", u.role::text AS "employeeRole" FROM "salary_assignments" a INNER JOIN "users" u ON u."id" = a."userId" AND u."schoolId" = a."schoolId" WHERE a."schoolId" = $1 AND (a."status" = \'ACTIVE\' OR (a."status" IN (\'APPROVED\', \'SUPERSEDED\') AND a."approvedById" IS NOT NULL)) AND u."isActive" = TRUE AND u."deletedAt" IS NULL AND u.role::text = ANY($4::text[]) AND a."effectiveFrom" <= $3::date AND (a."effectiveTo" IS NULL OR a."effectiveTo" >= $2::date) ORDER BY a."userId", a."effectiveFrom"',
         schoolId, periodStart, periodEnd, eligibleRoles,
       );
       if (!assignments.length) throw new Error("NO_SALARY_ASSIGNMENTS");
