@@ -24,7 +24,6 @@ build/
 # ─── Database ─────────────────────────────────────────────
 *.db
 *.db-journal
-prisma/migrations/
 
 # ─── Uploads (user-generated content) ─────────────────────
 uploads/
@@ -48,6 +47,9 @@ yarn-error.log*
 # ─── Testing ──────────────────────────────────────────────
 coverage/
 test-run*.txt
+playwright-report/
+ci-report/
+test-results/
 docs/AUDIT/evidence/*.txt
 docs/AUDIT/evidence/*.log
 
