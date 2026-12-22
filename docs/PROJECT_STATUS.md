@@ -4,8 +4,8 @@
 **Last reviewed:** 2026-12-22  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD:** `65be64b` (Phase 1 stabilization complete locally; pushing to CI)  
-**Latest observed CI:** Pending CI run for `65be64b`+ (last recorded historical run in §2 was `#45014635659`)  
+**Audited HEAD:** `fc0bbf3e45c2ca28baf5c7bff4d4084fd70ca440` (plus Phase 1 final fixes: `metrics-protection.test.ts` shuffle fix, `npm audit` dependency/override remediation, and this status update)  
+**Latest observed CI:** Run [`#51011418530`](https://github.com/pavo-bit/erp/actions/runs/51011418530) on `fc0bbf3` (`backend-lint`, `backend-type-check`, `Migrate and RLS Tests`, `backend-test (1..3)`, `api-hooks-sync`, and all 7 `frontend-build` jobs green; `backend-test (4)` and `security-scan` failed and are fixed in the subsequent Phase 1 commits; unified CI run including `e2e-playwright` pending push)  
 **Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777) (historical; blocked on missing production `DATABASE_URL` secret)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
@@ -14,38 +14,42 @@
 
 **Overall: NOT READY FOR PRODUCTION ACCEPTANCE.**
 
-Phase 1 stabilization is underway on `main`:
-- **P1.1 (`636dd49`):** `BANK_ENCRYPTION_KEY` (64-hex) and `BANK_ENCRYPTION_KEY_VERSION` enforced at boot in `validate-env.ts` for `production` and whenever `HR_PAYROLL` can run; wired across `.env.example`, `docker-compose*.yml`, `ci.yml`, `deploy.yml`, and `validate-env-bank-key.test.ts` (6/6 passing locally).
+Phase 1 stabilization on `main`:
+- **P1.1 (`636dd49`):** `BANK_ENCRYPTION_KEY` (64-hex) and `BANK_ENCRYPTION_KEY_VERSION` enforced at boot in `validate-env.ts` for `production` and whenever `HR_PAYROLL` can run; wired across `.env.example`, `docker-compose*.yml`, `ci.yml`, `deploy.yml`, and `validate-env-bank-key.test.ts` (6/6 passing).
 - **P1.2 (`b0670af`):** Added `ssvm-backend/scripts/db/verify-bank-encryption.js` and SQL pre-check before `prisma migrate deploy` in `database-migration.yml` and `deploy.yml`, and documented `backfill-bank-encryption.ts` as pre-drop only.
 - **P1.3 (`b97b6af`):** Re-pinned `ssvm-backend/lint-baseline.json` to current verified counts (`1139` errors, `1` warning, `1140` total).
-- **P1.4 (`2138d36`):** Updated `business-modules-completion.test.ts` from removed `/hr/salaries` to `/hr/payroll/*`, randomized parent mobile numbers in `auth.test.ts`, and added local-only skip with owner comment in `grafana-access.test.ts` when Grafana is not running outside CI.
-- **Prior completed blocks on `main`:** Payroll hardening & operational completion (**B1–B9**: eligibility policy, assignment maker-checker, statutory rule history, component catalogue & bulk import, AES-256-GCM bank encryption, PDFKit payslips, staff attendance/leave integration, and ERP Admin payroll UI) and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
-- **P1.6 (`d443713`, `65be64b`):** Removed `temporaryPassword` (and `passwordHash` in `approve/:id`) from `routes/saas.ts`, added `POST /api/v1/saas/schools/:schoolId/admin/temporary-password` one-time reveal inside `runWithTenantDatabaseTransaction`, and verified with `saas-provisioning-security.test.ts` (1/1).
-- **Local verification (`2026-12-22`, PostgreSQL 16 + Redis 7 in Docker):**
-  - `tsc --noEmit`: 0 errors.
-  - `npm run lint`: passed (`1139` errors, `1` warning, `1140` total).
-  - `node scripts/db/verify-bank-encryption.js`: passed (`accountNumber` column already dropped).
-  - `npm test`: `95` passed, `1` skipped (`webhooks.test.ts`) across `96` files; `720` passed, `6` skipped (`4` in `webhooks.test.ts`, `2` local-only Grafana proxy checks in `grafana-access.test.ts`) across `726` tests.
-  - `npm run test:rls`: `7/7` files passed, `252/252` restricted-role PostgreSQL RLS tests passed.
+- **P1.4 (`2138d36` + Phase 1 shuffle fix):** Updated `business-modules-completion.test.ts` from removed `/hr/salaries` to `/hr/payroll/*`, randomized parent mobile numbers in `auth.test.ts`, added local-only `ctx.skip()` in `grafana-access.test.ts` when Grafana is not running outside CI, and fixed `metrics-protection.test.ts` lazy `createTestApp()` initialization under `--sequence.shuffle` (reproduced with CI seed `39362` where `Production Mode Hardening` mutated `NODE_ENV=production` before `createApp()`/`getEnv()` initialized).
+- **P1.6 (`d443713`, `65be64b`):** Removed `temporaryPassword` (and `passwordHash` in `approve/:id`) from `routes/saas.ts`, added `POST /api/v1/saas/schools/:schoolId/admin/temporary-password` one-time reveal inside `runWithTenantDatabaseTransaction`, and verified with `saas-provisioning-security.test.ts`.
+- **P1.7 (`140a83f`):** Cleaned `.gitignore` (removed `prisma/migrations/` after verifying 34 tracked migrations; added Playwright report/trace/test-result directories).
+- **P1.8 (`9832843`, `d3dddb1`, `fc0bbf3`):** Fixed Parent Portal `"Active Child:"` label and `/api/v1/guardians/me/students` hydration, strengthened F1b/F7/F8 E2E assertions, removed hard-coded TOTP fallback and `waitForTimeout` calls, and resolved `erp-admin` HR TypeScript errors (`tsc --noEmit` + `next build` green across all 7 portals).
+- **Security audit remediation:** Moved `pm2` out of runtime `dependencies`, upgraded `papaparse` to `^5.7.2`, and added `overrides` for `cross-spawn@^7.1.1`, `unzipper@^0.12.5`, and `ws@^8.22.3` (`npm audit --audit-level=high`: 0 critical, 0 high).
+- **Prior completed code blocks on `main`:** Payroll hardening & operational completion (**B1–B9**) and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
+
+### Skipped tests register
+
+| Test file | Skipped count | Reason | Owner |
+|---|---|---|---|
+| `ssvm-backend/src/tests/api/webhooks.test.ts` | 1 suite (`4` tests via `describe.skip`) | Legacy `/api/v1/webhooks` suite mocks Prisma/Idempotency/LedgerEngine and is superseded by the canonical `/api/v1/payments/webhook` route and real-DB `payments-webhook-semantics.test.ts` suite. | Agent A (Backend) |
+| `ssvm-backend/src/tests/api/grafana-access.test.ts` | `2` tests (`ctx.skip()` when `GRAFANA_URL` unreachable locally) | Live Grafana proxy assertions require a running Grafana container; executed in CI against the Grafana service container and skipped only on local workstations without Grafana. | Agent A / Ops |
 
 ### Five-layer module status matrix
 
 | Module | Code-complete | Test-verified | Infrastructure-ready | External-provider-ready | Production-approved |
 |---|---|---|---|---|---|
-| Core Auth, Sessions & Staff RBAC (`CUSTOM_STAFF`) | Yes | Yes (local suite; CI pending) | Yes (PgBouncer/Redis/Postgres) | N/A (internal RSA/TOTP) | No |
-| Admissions, Students & Bulk Import | Yes | Yes (local suite; CI pending) | Yes | Partial (S3 pending `PRD-06`) | No |
-| Academics, Timetable, Exams & Attendance | Yes | Yes (local suite; CI pending) | Yes | N/A | No |
-| Finance, Fee Ledger & Cashier | Yes | Yes (local suite; CI pending) | Yes | Blocked (`PRD-04` Razorpay live keys) | No |
-| HR & Payroll (**B1–B9**, `BANK_ENCRYPTION_KEY`) | Yes | Yes (local suite + `validate-env-bank-key`; CI pending) | Partial (key wired; prod secret pending) | Blocked (bank/statutory compliance sign-off) | No |
-| Library, Transport & Hostel | Yes | Yes (local suite; CI pending) | Yes | Partial (GPS/SMS pending `PRD-05`) | No |
-| Communications & Notifications | Yes | Yes (local suite; CI pending) | Yes | Blocked (`PRD-05` SMS/DLT, email) | No |
-| Platform Super Admin & Monitoring | Partial (Phase 2 scope) | Yes (local suite; CI pending) | Yes (Prometheus/Grafana compose) | Blocked (`PRD-01`..`PRD-03`) | No |
+| Core Auth, Sessions & Staff RBAC (`CUSTOM_STAFF`) | Yes | Partial (backend suite + RLS pass; `e2e-playwright` CI pending) | Not yet verified (prod DB/secrets pending) | N/A (internal RSA/TOTP) | No |
+| Admissions, Students & Bulk Import | Yes | Partial (backend suite + RLS pass; `e2e-playwright` CI pending) | Not yet verified (`PRD-06` S3 pending) | Not yet verified (`PRD-06` S3) | No |
+| Academics, Timetable, Exams & Attendance | Partial (Phase 2 thin pages) | Partial (backend suite passes; `e2e-playwright` CI pending) | Not yet verified | N/A | No |
+| Finance, Fee Ledger & Cashier | Partial (Phase 2 scenarios 11–17 pending) | Not yet verified (finance scenarios 11–17 are Phase 2) | Not yet verified | Blocked (`PRD-04` Razorpay live keys) | No |
+| HR & Payroll (**B1–B9**, `BANK_ENCRYPTION_KEY`) | Yes | Partial (unit/API/RLS pass; `e2e-playwright` CI pending) | Not yet verified (prod DB & `BANK_ENCRYPTION_KEY` secret pending) | Blocked (bank/statutory compliance sign-off) | No |
+| Library, Transport & Hostel | Yes | Partial (backend suite + RLS pass; `e2e-playwright` CI pending) | Not yet verified | Not yet verified (`PRD-05` GPS/SMS) | No |
+| Communications & Notifications | Partial (Phase 2 outbox/templates) | Not yet verified (external delivery unverified) | Not yet verified | Blocked (`PRD-05` SMS/DLT, email) | No |
+| Platform Super Admin & Monitoring | Partial (Phase 2 scope) | Not yet verified (Grafana proxy local-skipped; Phase 2 backend pending) | Not yet verified (`PRD-08` alert delivery) | Blocked (`PRD-01`..`PRD-03`) | No |
 
 ### Current Phase 1 & production blockers
 
 | Blocker | Scope | Status | Owner / Next Action |
 |---|---|---|---|
-| GitHub Actions CI run for Phase 1 HEAD | Full CI + `e2e-playwright` | **PENDING PUSH/RUN** | Push `main` and record CI run ID |
+| Unified green CI run (including `e2e-playwright`) | Phase 1 Gate | **IN PROGRESS** | Push Phase 1 fixes (`metrics-protection`, `npm audit`, `PROJECT_STATUS.md`) and record single green CI run ID |
 | `PRD-01..PRD-09` external dependencies | Production deployment | **BLOCKED — EXTERNAL** | Owner/ops to provision prod DB, GHCR, hosting, Razorpay live, SMS DLT, S3 |
 | Statutory / finance policy sign-off (`O-3..O-5`) | Live payroll & fines/refunds | **OWNER DECISION** | Keep PF/ESI/PT/TDS & `postFinesToLedger` disabled until owner approval |
 
