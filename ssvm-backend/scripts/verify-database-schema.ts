@@ -8,9 +8,9 @@ interface PublicTable {
 async function verifyDatabaseSchema(): Promise<void> {
   const expectedTables = Object.values(TENANT_CLASSIFICATION).map((model) => model.table);
   const uniqueExpectedTables = new Set(expectedTables);
-  if (expectedTables.length !== 229 || uniqueExpectedTables.size !== expectedTables.length) {
+  if (expectedTables.length !== 236 || uniqueExpectedTables.size !== expectedTables.length) {
     throw new Error(
-      `Expected 229 unique Prisma model tables; found ${expectedTables.length} model entries and ${uniqueExpectedTables.size} unique tables.`
+      `Expected 236 unique Prisma model tables; found ${expectedTables.length} model entries and ${uniqueExpectedTables.size} unique tables.`
     );
   }
 

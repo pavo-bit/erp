@@ -334,12 +334,23 @@ router.post("/assignments", authenticate, assignmentCreator, async (req: AuthReq
       return;
     }
     const message = error instanceof Error ? error.message : "";
-    const pgCode = (error as { code?: string })?.code;
+    const pgCode = (error as { code?: string; meta?: { code?: string } })?.code;
+    const metaCode = (error as { meta?: { code?: string } })?.meta?.code;
     if (message === "EMPLOYEE_NOT_FOUND") {
       res.status(404).json({ success: false, error: "Employee does not exist in this school." });
       return;
     }
-    if (message === "SALARY_ASSIGNMENT_DATE_CONFLICT" || pgCode === "23505") {
+    if (
+      message === "SALARY_ASSIGNMENT_DATE_CONFLICT" ||
+      pgCode === "23505" ||
+      pgCode === "P2002" ||
+      pgCode === "P2034" ||
+      pgCode === "40001" ||
+      pgCode === "23P01" ||
+      metaCode === "23505" ||
+      metaCode === "40001" ||
+      metaCode === "23P01"
+    ) {
       res.status(409).json({ success: false, error: "A pending, approved, or active salary assignment already exists on or after this effective date." });
       return;
     }
