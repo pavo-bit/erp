@@ -200,17 +200,17 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await page.goto(`${SUPER_ADMIN_URL}/dashboard`, { timeout: 60000 });
 
     // Verify Platform Command Center
-    await expect(page.getByText('Global Operations')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Active Tenants')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Command Center' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('School tenants')).toBeVisible();
 
     // Navigate to School Network
     await page.goto(`${SUPER_ADMIN_URL}/dashboard/schools`, { timeout: 60000 });
     await expect(page.getByRole('heading', { name: 'School Network' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByPlaceholder('Search tenants...')).toBeVisible();
+    await expect(page.getByPlaceholder('Search by school, code, email or city')).toBeVisible();
 
     // Navigate to Data Governance
     await page.goto(`${SUPER_ADMIN_URL}/dashboard/governance`, { timeout: 60000 });
-    await expect(page.getByRole('heading', { name: 'Enterprise Data Governance' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Data Governance' })).toBeVisible({ timeout: 15000 });
   });
 
   // ═════════════════════════════════════════════════════════════════════
@@ -269,7 +269,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.parent.email, PARENT_PORTAL_URL, context);
 
     await page.goto(`${PARENT_PORTAL_URL}/dashboard`, { timeout: 60000 });
-    await page.waitForLoadState('networkidle');
+    await page.waitForLoadState('domcontentloaded');
     const parentMeInfo = await page.evaluate(async () => {
       const res = await fetch('/api/v1/auth/me', { credentials: 'include' });
       const body = await res.json().catch(() => ({}));

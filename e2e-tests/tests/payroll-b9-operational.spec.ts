@@ -50,7 +50,7 @@ test.describe("SSVM ERP B9 Payroll Operational Completion (E2E)", () => {
     // 7. Leave Management
     await page.goto("/admin/hr/leaves", { timeout: 60000 });
     await expect(page.getByRole("heading", { name: "Leave Management" })).toBeVisible();
-    await expect(page.getByText("Allocate Annual Leave Balance")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Allocate Annual Leave Balance" })).toBeVisible();
 
     // 8. Approval Inbox & Single-Admin Governance
     await page.goto("/admin/hr/approvals", { timeout: 60000 });
