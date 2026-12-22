@@ -24,7 +24,6 @@ build/
 # ─── Database ─────────────────────────────────────────────
 *.db
 *.db-journal
-prisma/migrations/
 
 # ─── Uploads (user-generated content) ─────────────────────
 uploads/
@@ -50,6 +49,12 @@ coverage/
 test-run*.txt
 docs/AUDIT/evidence/*.txt
 docs/AUDIT/evidence/*.log
+playwright-report/
+blob-report/
+ci-report/
+test-results/
+**/playwright-report/
+**/test-results/
 
 # ─── Docker ───────────────────────────────────────────────
 docker-compose.override.yml
