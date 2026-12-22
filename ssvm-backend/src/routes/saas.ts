@@ -2,10 +2,10 @@ import prisma, { runWithTenantDatabaseTransaction } from '../lib/prisma';
 import crypto from "crypto";
 import { Router } from "express";
 
-import { authenticate, requireRole } from "../middleware/auth";
+import { authenticate, AuthRequest, hashPassword, requireDirectRole, requireRole } from "../middleware/auth";
+import { createAuditLog } from "../lib/audit";
 import { saasRequestLimiter } from "../middleware/rateLimiter";
 import { verifyTurnstile, spamQualityValidation, PublicFormRequest } from "../middleware/turnstile";
-import { hashPassword } from "../middleware/auth";
 import { seedDefaultChartOfAccounts } from "../lib/chartOfAccounts";
 import { ModuleRegistryService } from "../services/module-registry.service";
 
@@ -109,7 +109,16 @@ router.post("/approve/:id", authenticate, requireRole("SUPER_ADMIN"), async (req
         },
       });
 
-      return { school, adminUser };
+      return {
+        school,
+        adminUser: {
+          id: adminUser.id,
+          email: adminUser.email,
+          name: adminUser.name,
+          role: adminUser.role,
+          mustChangePassword: adminUser.mustChangePassword,
+        },
+      };
     });
 
     res.json({ success: true, data: result, message: "School approved and ERP Admin created successfully" });
@@ -327,8 +336,13 @@ router.post("/provision", authenticate, requireRole("SUPER_ADMIN"), async (req, 
 
       return {
         school,
-        adminUser: { id: adminUser.id, email: adminUser.email, name: adminUser.name, role: adminUser.role },
-        temporaryPassword: adminPassword ? undefined : plainPassword,
+        adminUser: {
+          id: adminUser.id,
+          email: adminUser.email,
+          name: adminUser.name,
+          role: adminUser.role,
+          mustChangePassword: adminUser.mustChangePassword,
+        },
         subscription,
       };
     });
@@ -343,6 +357,68 @@ router.post("/provision", authenticate, requireRole("SUPER_ADMIN"), async (req, 
     res.status(500).json({ success: false, error: error.message || "Failed to provision school" });
   }
 });
+
+// One-time reveal endpoint for an ERP Admin's temporary password (never returned during provisioning)
+router.post(
+  "/schools/:schoolId/admin/temporary-password",
+  authenticate,
+  requireDirectRole("SUPER_ADMIN"),
+  async (req: AuthRequest, res) => {
+    try {
+      const schoolId = String(req.params.schoolId);
+      const adminUser = await prisma.user.findFirst({
+        where: { schoolId, role: "ERP_ADMIN", isActive: true },
+        orderBy: { createdAt: "asc" },
+      });
+      if (!adminUser) {
+        return res.status(404).json({ success: false, error: "School ERP Admin not found" });
+      }
+
+      const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+      const passwordHash = await hashPassword(temporaryPassword);
+
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: adminUser.id },
+          data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() },
+        });
+        await tx.passwordSetupToken.updateMany({
+          where: { userId: adminUser.id, usedAt: null, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: adminUser.id, isRevoked: false },
+          data: { revokedAt: new Date(), isRevoked: true },
+        });
+        await tx.userSession.updateMany({
+          where: { userId: adminUser.id, isActive: true },
+          data: { isActive: false },
+        });
+      });
+
+      await createAuditLog({
+        data: {
+          schoolId,
+          userId: req.user!.id,
+          action: "TEMPORARY_PASSWORD_ISSUED",
+          entity: "USER",
+          entityId: adminUser.id,
+          details: JSON.stringify({ issuedBy: req.user!.email, requiresChange: true }),
+          ipAddress: req.ip || "Unknown",
+        },
+      });
+
+      return res.json({
+        success: true,
+        data: { userId: adminUser.id, temporaryPassword, mustChangePassword: true },
+        message: "Temporary password generated. It will not be shown again.",
+      });
+    } catch (error: unknown) {
+      console.error("Temporary Password Reveal Error:", error);
+      return res.status(500).json({ success: false, error: "Failed to generate temporary password" });
+    }
+  },
+);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 6. Super Admin Platform Analytics & Real-Time Metrics (Phase 6)
