@@ -16,12 +16,10 @@ test.describe('Admissions to Invoicing Critical Flow', () => {
     await page.getByPlaceholder(/password/i).fill(E2E_PASSWORD);
     await page.getByRole('button', { name: /secure login/i }).click();
 
-    // Verify successful login by waiting for the success message
-    await expect(page.getByText(/login successful/i)).toBeVisible();
-
-    // Wait for redirect to admin dashboard
-    await page.waitForURL('**/admin');
+    // Wait for redirect to admin dashboard and verify authenticated dashboard renders
+    await page.waitForURL('**/admin', { timeout: 15000 });
     await expect(page).toHaveURL(/.*\/admin/);
+    await expect(page.getByText('Enrolled Students')).toBeVisible({ timeout: 15000 });
 
     // --- 2. Admissions (Student Creation) ---
     await page.goto('/admin/students', { timeout: 60000 });
