@@ -41,6 +41,7 @@
     "@opentelemetry/propagator-jaeger": "^2.9.0",
     "cross-spawn": "^7.1.1",
     "unzipper": "^0.12.5",
+    "uuid": "$uuid",
     "ws": "^8.22.3"
   },
   "dependencies": {
@@ -94,7 +95,7 @@
     "sharp": "^0.35.5",
     "swagger-ui-express": "^5.0.1",
     "twilio": "^6.0.2",
-    "uuid": "^11.1.0",
+    "uuid": "^11.1.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -105,7 +106,6 @@
     "@types/express": "^5.0.2",
     "@types/handlebars": "^4.0.40",
     "@types/ioredis-mock": "^8.2.7",
-    "@types/jest": "^30.0.0",
     "@types/json2csv": "^5.0.7",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/multer": "^1.4.12",
@@ -120,11 +120,8 @@
     "eslint": "^10.14.0",
     "globals": "^17.13.0",
     "ioredis-mock": "^8.13.1",
-    "jest": "^30.4.2",
-    "pm2": "^7.0.1",
     "prisma": "^6.9.0",
     "supertest": "^7.2.2",
-    "ts-jest": "^29.4.11",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.72.1",
