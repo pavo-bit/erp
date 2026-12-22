@@ -4,26 +4,26 @@
 **Last reviewed:** 2026-12-22  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD:** `fc0bbf3e45c2ca28baf5c7bff4d4084fd70ca440` (plus Phase 1 final fixes: `metrics-protection.test.ts` shuffle fix, `npm audit` dependency/override remediation, and this status update)  
-**Latest observed CI:** Run [`#51011418530`](https://github.com/pavo-bit/erp/actions/runs/51011418530) on `fc0bbf3` (`backend-lint`, `backend-type-check`, `Migrate and RLS Tests`, `backend-test (1..3)`, `api-hooks-sync`, and all 7 `frontend-build` jobs green; `backend-test (4)` and `security-scan` failed and are fixed in the subsequent Phase 1 commits; unified CI run including `e2e-playwright` pending push)  
-**Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777) (historical; blocked on missing production `DATABASE_URL` secret)
+**Audited HEAD:** `f8801cd689e4163b8b1c0fff7c2d35d098d431d5` (plus Prompt 1 foundation commits: deterministic 4-way CI sharding + coverage merge, Flutter `3.29.3` Android workflow alignment, and this status update)  
+**Latest observed CI:** [`#51042102382`](https://github.com/pavo-bit/erp/actions/runs/51042102382) on `f8801cd` — **all 17 jobs GREEN** (`backend-test 1..4`, `Migrate and RLS Tests` `252/252`, `backend-lint`, `backend-type-check`, `security-scan`, `api-hooks-sync`, all 7 `frontend-build` jobs, and `e2e-playwright` `13/13` with `--retries=0`)  
+**Latest observed production workflow:** [Production CI/CD](https://github.com/pavo-bit/erp/actions/workflows/deploy.yml) (blocked on external `DATABASE_URL` and `BANK_ENCRYPTION_KEY` GitHub Actions secrets; local `ssvm-backend` TypeScript build and Docker production image build verified)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
 
 ## 1. Executive status
 
-**Overall: NOT READY FOR PRODUCTION ACCEPTANCE.**
+**Overall: PROMPT 1 ENGINEERING FOUNDATION COMPLETE — READY FOR PROMPT 2 (NOT READY FOR PRODUCTION ACCEPTANCE).**
 
-Phase 1 stabilization on `main`:
-- **P1.1 (`636dd49`):** `BANK_ENCRYPTION_KEY` (64-hex) and `BANK_ENCRYPTION_KEY_VERSION` enforced at boot in `validate-env.ts` for `production` and whenever `HR_PAYROLL` can run; wired across `.env.example`, `docker-compose*.yml`, `ci.yml`, `deploy.yml`, and `validate-env-bank-key.test.ts` (6/6 passing).
-- **P1.2 (`b0670af`):** Added `ssvm-backend/scripts/db/verify-bank-encryption.js` and SQL pre-check before `prisma migrate deploy` in `database-migration.yml` and `deploy.yml`, and documented `backfill-bank-encryption.ts` as pre-drop only.
-- **P1.3 (`b97b6af`):** Re-pinned `ssvm-backend/lint-baseline.json` to current verified counts (`1139` errors, `1` warning, `1140` total).
-- **P1.4 (`2138d36` + Phase 1 shuffle fix):** Updated `business-modules-completion.test.ts` from removed `/hr/salaries` to `/hr/payroll/*`, randomized parent mobile numbers in `auth.test.ts`, added local-only `ctx.skip()` in `grafana-access.test.ts` when Grafana is not running outside CI, and fixed `metrics-protection.test.ts` lazy `createTestApp()` initialization under `--sequence.shuffle` (reproduced with CI seed `39362` where `Production Mode Hardening` mutated `NODE_ENV=production` before `createApp()`/`getEnv()` initialized).
-- **P1.6 (`d443713`, `65be64b`):** Removed `temporaryPassword` (and `passwordHash` in `approve/:id`) from `routes/saas.ts`, added `POST /api/v1/saas/schools/:schoolId/admin/temporary-password` one-time reveal inside `runWithTenantDatabaseTransaction`, and verified with `saas-provisioning-security.test.ts`.
-- **P1.7 (`140a83f`):** Cleaned `.gitignore` (removed `prisma/migrations/` after verifying 34 tracked migrations; added Playwright report/trace/test-result directories).
-- **P1.8 (`9832843`, `d3dddb1`, `fc0bbf3`):** Fixed Parent Portal `"Active Child:"` label and `/api/v1/guardians/me/students` hydration, strengthened F1b/F7/F8 E2E assertions, removed hard-coded TOTP fallback and `waitForTimeout` calls, and resolved `erp-admin` HR TypeScript errors (`tsc --noEmit` + `next build` green across all 7 portals).
-- **Security audit remediation:** Moved `pm2` out of runtime `dependencies`, upgraded `papaparse` to `^5.7.2`, and added `overrides` for `cross-spawn@^7.1.1`, `unzipper@^0.12.5`, and `ws@^8.22.3` (`npm audit --audit-level=high`: 0 critical, 0 high).
-- **Prior completed code blocks on `main`:** Payroll hardening & operational completion (**B1–B9**) and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
+Prompt 1 engineering foundation & baseline on `main`:
+- **Schema & Tenancy:** `236` Prisma models (`155` direct, `50` indirect, `31` global); `205` classified tenant models with migration tables (`0` missing). `npm run test:rls`: **7/7 files, 252/252 tests passed** under restricted PostgreSQL roles (`ssvm_app`, `ssvm_auth`, `ssvm_trusted`, `ssvm_fixture`), including `trusted-token-cleanup.test.ts` (`6/6`) verifying `SECURITY DEFINER` cleanup for `refresh_tokens` and `otps`.
+- **CI Test Architecture (`ci.yml`):** Converted `backend-test` matrix (`1..4`) from 4 duplicate full-suite runs into real deterministic Vitest sharding (`--shard=${{ matrix.shard }}/4` for both coverage and randomized shuffle runs) with `backend-coverage-merge` (`ssvm-backend/scripts/merge-shard-coverage.cjs`).
+- **Type-Check & Lint:** `backend-type-check` uses `NODE_OPTIONS=--max-old-space-size=4096` and `"types": ["node", "vitest/globals"]` in `ssvm-backend/tsconfig.json` (`0` TS errors). `npm run lint` passes at pinned ratchet baseline (`1139` errors, `1` warning, `1140` total).
+- **Security & Dependencies:** Removed all expired `2026-12-15` portal exceptions from `.trivyignore`; `npm audit --audit-level=high` and Trivy pass with **0 critical, 0 high** vulnerabilities; `ssvm-backend` moderate findings triaged from `44` down to `17` (pinned behind major upgrades: `@opentelemetry/auto-instrumentations-node`, `bullmq`, `vitest`, `file-type`).
+- **Playwright E2E:** `13/13` scenarios passing with `--retries=0` across 3 consecutive commits (`bb1c05d`, `ba70b3d`, `f8801cd`), covering all 7 portals and `B9` payroll UI.
+- **Mobile Applications:**
+  - **Parent Android App (`parent application/`):** Updated `.github/workflows/parent-android.yml` to Flutter `3.29.3` (supports `Color.withValues` and `Color.toARGB32` without reverting to deprecated APIs); `ApiConfig` separates emulator, LAN device, and HTTPS release via `--dart-define=API_BASE_URL`.
+  - **Staff Android App:** **NOT IMPLEMENTED** in repository (Prompt 2 Work Package `MOBILE` scope).
+- **Prior completed code blocks on `main`:** Phase 1 stabilization (**P1.1–P1.8**), Payroll hardening & operational completion (**B1–B9**), and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
 
 ### Skipped tests register
 
