@@ -1,6 +1,7 @@
 # SSVM ERP — Trivy Security Scan Allowlist
 # Canonical Document: docs/SECURITY/DEPENDENCY_TRIAGE.md
-# Expiry: 2026-12-15 for Portal Dependencies (Agent B); 2027-05-31 for Backend Dependencies (Agent A)
+# Expiry: 2027-05-31 for Backend Dependencies (Agent A)
+# Note: Expired 2026-12-15 portal exceptions removed on 2026-12-22.
 
 # --- Backend Dependencies (ssvm-backend) ---
 # Multer memory leak from truncated multipart requests (mitigated by uploadLimiter and bounded memoryStorage)
@@ -23,54 +24,3 @@ CVE-2026-5079
 
 # source-map-js DoS via section offset (build-time devDependency only, non-exploitable)
 CVE-2026-93749
-
-# --- Frontend Portal Dependencies (Pending Agent B Portal Phase, Expiry: 2026-12-15) ---
-# Next.js App Router vulnerabilities in frontend portals
-GHSA-2464-fhr4-w9xw
-GHSA-2xp9-vwfh-vxw4
-GHSA-673q-mjm6-r5xr
-GHSA-vcvr-r3jv-pc5j
-CVE-2026-75604
-CVE-2026-64641
-CVE-2026-64642
-CVE-2026-64645
-CVE-2026-64649
-CVE-2026-94482
-CVE-2026-94483
-
-# serialize-javascript in super-admin portal
-GHSA-5c6j-r48x-rmvq
-
-# sharp libvips vulnerabilities in frontend portals (remediated in ssvm-backend, pending portal locks)
-GHSA-f88m-g3jw-g9cj
-GHSA-rgj7-g3m4-5g8c
-GHSA-wq5f-xc86-pv6w
-
-# nanoid loop in frontend portals
-GHSA-g89c-p67h-r497
-CVE-2026-67213
-CVE-2026-67214
-
-# brace-expansion in frontend portals
-CVE-2026-102276
-CVE-2026-102278
-CVE-2026-13149
-CVE-2026-14257
-CVE-2026-69152
-
-# postcss in frontend portals
-CVE-2026-45623
-CVE-2026-73646
-
-# browserslist in frontend portals
-CVE-2026-73088
-CVE-2026-73089
-
-# fast-uri in frontend portals
-CVE-2026-13676
-CVE-2026-16221
-CVE-2026-18446
-CVE-2026-75899
-CVE-2026-75975
-CVE-2026-76172
-CVE-2026-84292
