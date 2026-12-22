@@ -3,27 +3,50 @@ import { validateEnvironment } from "../../config/validate-env";
 
 const VALID_HEX_64 = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
+const TRACKED_KEYS = [
+  "NODE_ENV",
+  "DATABASE_URL",
+  "DATABASE_URL_AUTH",
+  "DATABASE_URL_TRUSTED",
+  "ACCESS_TOKEN_PRIVATE_KEY",
+  "ACCESS_TOKEN_PUBLIC_KEY",
+  "REFRESH_TOKEN_PRIVATE_KEY",
+  "REFRESH_TOKEN_PUBLIC_KEY",
+  "FIELD_ENCRYPTION_KEY",
+  "BANK_ENCRYPTION_KEY",
+  "BANK_ENCRYPTION_KEY_VERSION",
+  "HR_PAYROLL_DISABLED",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
+  "REDIS_URL",
+  "SENTRY_DSN",
+  "AWS_S3_BUCKET",
+] as const;
+
 describe("validateEnvironment BANK_ENCRYPTION_KEY boot guard", () => {
-  const originalEnv = { ...process.env };
+  const savedValues = new Map<string, string | undefined>();
   let exitSpy: ReturnType<typeof vi.spyOn>;
   let errorSpy: ReturnType<typeof vi.spyOn>;
   let logSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    process.env = {
-      ...originalEnv,
-      NODE_ENV: "development",
-      DATABASE_URL: "postgresql://ssvm_app:pass@localhost:5432/ssvm_test",
-      DATABASE_URL_AUTH: "postgresql://ssvm_auth:pass@localhost:5432/ssvm_test",
-      ACCESS_TOKEN_PRIVATE_KEY: "dev-priv",
-      ACCESS_TOKEN_PUBLIC_KEY: "dev-pub",
-      REFRESH_TOKEN_PRIVATE_KEY: "dev-ref-priv",
-      REFRESH_TOKEN_PUBLIC_KEY: "dev-ref-pub",
-      FIELD_ENCRYPTION_KEY: VALID_HEX_64,
-      BANK_ENCRYPTION_KEY: VALID_HEX_64,
-      BANK_ENCRYPTION_KEY_VERSION: "v1",
-    };
+    savedValues.clear();
+    for (const key of TRACKED_KEYS) {
+      savedValues.set(key, process.env[key]);
+    }
+    process.env.NODE_ENV = "development";
+    process.env.DATABASE_URL = "postgresql://ssvm_app:pass@localhost:5432/ssvm_test";
+    process.env.DATABASE_URL_AUTH = "postgresql://ssvm_auth:pass@localhost:5432/ssvm_test";
+    process.env.ACCESS_TOKEN_PRIVATE_KEY = "dev-priv";
+    process.env.ACCESS_TOKEN_PUBLIC_KEY = "dev-pub";
+    process.env.REFRESH_TOKEN_PRIVATE_KEY = "dev-ref-priv";
+    process.env.REFRESH_TOKEN_PUBLIC_KEY = "dev-ref-pub";
+    process.env.FIELD_ENCRYPTION_KEY = VALID_HEX_64;
+    process.env.BANK_ENCRYPTION_KEY = VALID_HEX_64;
+    process.env.BANK_ENCRYPTION_KEY_VERSION = "v1";
     delete process.env.HR_PAYROLL_DISABLED;
+
     exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
       throw new Error(`PROCESS_EXIT_${code ?? 0}`);
     }) as never);
@@ -32,7 +55,13 @@ describe("validateEnvironment BANK_ENCRYPTION_KEY boot guard", () => {
   });
 
   afterEach(() => {
-    process.env = { ...originalEnv };
+    for (const [key, val] of savedValues.entries()) {
+      if (val === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = val;
+      }
+    }
     exitSpy.mockRestore();
     errorSpy.mockRestore();
     logSpy.mockRestore();
