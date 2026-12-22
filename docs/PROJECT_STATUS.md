@@ -1,12 +1,12 @@
 # SSVM ERP — Consolidated Project Status
 
 **Canonical document:** `docs/PROJECT_STATUS.md`  
-**Last reviewed:** 2026-11-22  
+**Last reviewed:** 2026-12-22  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD after R0.3:** `22b3b85`  
-**Latest observed CI:** [Continuous Integration #45014635659](https://github.com/pavo-bit/erp/actions/runs/45014635659)  
-**Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777)
+**Audited HEAD:** `2138d36` (Phase 1 stabilization in progress: P1.1–P1.4 committed)  
+**Latest observed CI:** Pending push of Phase 1 commits (last recorded historical run in §2 was `#45014635659`; not current for `2138d36`)  
+**Latest observed production workflow:** [Production CI/CD #133](https://github.com/pavo-bit/erp/actions/runs/44938174777) (historical; blocked on missing production `DATABASE_URL` secret)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
 
@@ -14,7 +14,34 @@
 
 **Overall: NOT READY FOR PRODUCTION ACCEPTANCE.**
 
-Block R0 (security close-out) is in progress on `main`. R0.1 (strict audience cookie separation), R0.2 (demo MFA bypass removal and real seeded TOTP), and R0.3 (secret defaults removal and env validation) are implemented locally with passing backend API (434/434), unit (132/132) and RLS (234/234) suites plus type-check and lint ratchet. R0.4 retracts overclaiming documentation. R0.5 (CI green, including Playwright) is still pending. The latest observed CI run passes all backend, RLS, static, security and portal-build jobs; the Playwright job fails seven tests, three of which (F1b, F7, F8) are expected to be resolved by the R0.2 seed change pending CI verification. Production remains blocked by external dependencies (PRD-01..PRD-09).
+Phase 1 stabilization is underway on `main`:
+- **P1.1 (`636dd49`):** `BANK_ENCRYPTION_KEY` (64-hex) and `BANK_ENCRYPTION_KEY_VERSION` enforced at boot in `validate-env.ts` for `production` and whenever `HR_PAYROLL` can run; wired across `.env.example`, `docker-compose*.yml`, `ci.yml`, `deploy.yml`, and `validate-env-bank-key.test.ts` (6/6 passing locally).
+- **P1.2 (`b0670af`):** Added `ssvm-backend/scripts/db/verify-bank-encryption.js` and SQL pre-check before `prisma migrate deploy` in `database-migration.yml` and `deploy.yml`, and documented `backfill-bank-encryption.ts` as pre-drop only.
+- **P1.3 (`b97b6af`):** Re-pinned `ssvm-backend/lint-baseline.json` to current verified counts (`1139` errors, `1` warning, `1140` total).
+- **P1.4 (`2138d36`):** Updated `business-modules-completion.test.ts` from removed `/hr/salaries` to `/hr/payroll/*`, randomized parent mobile numbers in `auth.test.ts`, and added local-only skip with owner comment in `grafana-access.test.ts` when Grafana is not running outside CI.
+- **Prior completed blocks on `main`:** Payroll hardening & operational completion (**B1–B9**: eligibility policy, assignment maker-checker, statutory rule history, component catalogue & bulk import, AES-256-GCM bank encryption, PDFKit payslips, staff attendance/leave integration, and ERP Admin payroll UI) and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
+- **Local verification caveat:** `tsc --noEmit`, `npm run lint` (`1139` errors / `1` warning), `audit:baseline`, and `validate-env-bank-key.test.ts` (6/6) passed locally on `2026-12-22`; the full DB-backed `api + unit + rls` Vitest suite could not run locally because Docker Desktop / PostgreSQL on port `5433` was offline during Phase 1 execution and awaits CI/DB verification.
+
+### Five-layer module status matrix
+
+| Module | Code-complete | Test-verified | Infrastructure-ready | External-provider-ready | Production-approved |
+|---|---|---|---|---|---|
+| Core Auth, Sessions & Staff RBAC (`CUSTOM_STAFF`) | Yes | Pending CI / DB run | Yes (PgBouncer/Redis/Postgres) | N/A (internal RSA/TOTP) | No |
+| Admissions, Students & Bulk Import | Yes | Pending CI / DB run | Yes | Partial (S3 pending `PRD-06`) | No |
+| Academics, Timetable, Exams & Attendance | Yes | Pending CI / DB run | Yes | N/A | No |
+| Finance, Fee Ledger & Cashier | Yes | Pending CI / DB run | Yes | Blocked (`PRD-04` Razorpay live keys) | No |
+| HR & Payroll (**B1–B9**, `BANK_ENCRYPTION_KEY`) | Yes | Partial (`validate-env-bank-key` 6/6; DB suites pending CI) | Partial (key wired; prod secret pending) | Blocked (bank/statutory compliance sign-off) | No |
+| Library, Transport & Hostel | Yes | Pending CI / DB run | Yes | Partial (GPS/SMS pending `PRD-05`) | No |
+| Communications & Notifications | Yes | Pending CI / DB run | Yes | Blocked (`PRD-05` SMS/DLT, email) | No |
+| Platform Super Admin & Monitoring | Partial (Phase 2 scope) | Pending CI / DB run | Yes (Prometheus/Grafana compose) | Blocked (`PRD-01`..`PRD-03`) | No |
+
+### Current Phase 1 & production blockers
+
+| Blocker | Scope | Status | Owner / Next Action |
+|---|---|---|---|
+| Local Docker / PostgreSQL `5433` offline | Full `api + unit + rls` local run | **OPEN** | Start Docker Desktop or verify on GitHub Actions CI after push |
+| `PRD-01..PRD-09` external dependencies | Production deployment | **BLOCKED — EXTERNAL** | Owner/ops to provision prod DB, GHCR, hosting, Razorpay live, SMS DLT, S3 |
+| Statutory / finance policy sign-off (`O-3..O-5`) | Live payroll & fines/refunds | **OWNER DECISION** | Keep PF/ESI/PT/TDS & `postFinesToLedger` disabled until owner approval |
 
 ## 2. Repository baseline and latest CI evidence
 
