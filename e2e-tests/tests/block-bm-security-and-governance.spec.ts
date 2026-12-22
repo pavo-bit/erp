@@ -86,7 +86,10 @@ async function createAuthenticatedSession(email: string, portalUrl: string, brow
   let headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
 
   if (loginBody?.data?.requires2FA && loginBody?.data?.pendingToken) {
-    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
+    const totpSecret = process.env.E2E_TOTP_SECRET;
+    if (!totpSecret) {
+      throw new Error('E2E_TOTP_SECRET environment variable is required for 2FA verification.');
+    }
     const code = generateTOTP(totpSecret);
     const verifyRes = await apiContext.post(`${BACKEND_URL}/api/v1/2fa/validate`, {
       data: { pendingToken: loginBody.data.pendingToken, token: code },
@@ -168,23 +171,53 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await context.clearCookies();
     await createAuthenticatedSession(E2E_USERS.superAdmin.email, SUPER_ADMIN_URL, context);
     await page.goto(`${ERP_ADMIN_URL}/admin`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    const erpShowsLogin =
-      page.url().includes('/login') ||
-      page.url() === `${ERP_ADMIN_URL}/` ||
-      (await page.getByText(/sign in|log in|login/i).count()) > 0;
-    expect(erpShowsLogin).toBeTruthy();
+    await page.waitForFunction(
+      () => window.location.pathname === '/' || window.location.pathname === '/login',
+      undefined,
+      { timeout: 15000 }
+    );
+    const erpPath = new URL(page.url()).pathname;
+    expect(['/', '/login']).toContain(erpPath);
+    await expect(page.locator('input[type="email"], input[placeholder*="email" i]').first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toHaveCount(0);
+    const erpMeCheck = await page.evaluate(async () => {
+      const meRes = await fetch('/api/v1/auth/me', { credentials: 'include' });
+      const meBody = await meRes.json().catch(() => ({}));
+      const schoolRes = await fetch('/api/v1/schools/me/modules', { credentials: 'include' });
+      return {
+        meStatus: meRes.status,
+        meRole: meBody?.data?.role ?? meBody?.role ?? null,
+        schoolStatus: schoolRes.status,
+      };
+    });
+    expect(erpMeCheck.meRole).not.toBe('ERP_ADMIN');
+    expect([401, 403]).toContain(erpMeCheck.schoolStatus);
 
     // 2. Reverse: log in as school ERP admin, then open super-admin
     await context.clearCookies();
     await createAuthenticatedSession(E2E_USERS.erpAdmin.email, ERP_ADMIN_URL, context);
     await page.goto(`${SUPER_ADMIN_URL}/dashboard`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    const superShowsLogin =
-      page.url().includes('/login') ||
-      page.url() === `${SUPER_ADMIN_URL}/` ||
-      (await page.getByText(/sign in|log in|login/i).count()) > 0;
-    expect(superShowsLogin).toBeTruthy();
+    await page.waitForFunction(
+      () => window.location.pathname === '/' || window.location.pathname === '/login',
+      undefined,
+      { timeout: 15000 }
+    );
+    const superPath = new URL(page.url()).pathname;
+    expect(['/', '/login']).toContain(superPath);
+    await expect(page.locator('input[type="email"], input[placeholder*="email" i]').first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toHaveCount(0);
+    const superMeCheck = await page.evaluate(async () => {
+      const meRes = await fetch('/api/v1/auth/me', { credentials: 'include' });
+      const meBody = await meRes.json().catch(() => ({}));
+      const platformRes = await fetch('/api/v1/platform/schools/health-usage', { credentials: 'include' });
+      return {
+        meStatus: meRes.status,
+        meRole: meBody?.data?.role ?? meBody?.role ?? null,
+        platformStatus: platformRes.status,
+      };
+    });
+    expect(superMeCheck.meRole).not.toBe('SUPER_ADMIN');
+    expect([401, 403]).toContain(superMeCheck.platformStatus);
 
     // 3. Platform login issues a platform-audience cookie, never a school one
     const platformContext = await createAuthenticatedSession(
@@ -257,10 +290,9 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
 
     // 5. Browser UI Test on ERP Admin Portal: Analytics Page
     await page.goto(`${ERP_ADMIN_URL}/admin/analytics`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     // ERP Admin analytics are limited to school business data, not platform observability.
-    await expect(page.getByText('Student Enrolments by Academic Session')).toBeVisible();
+    await expect(page.getByText('Student Enrolments by Academic Session')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Payments Received & Refunds')).toBeVisible();
 
     // Grafana and platform telemetry must never be embedded in the school portal.
@@ -298,7 +330,7 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await createAuthenticatedSession(E2E_USERS.erpAdmin.email, ERP_ADMIN_URL, context);
 
     await page.goto(`${ERP_ADMIN_URL}/admin`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible({ timeout: 15000 });
 
     // Verify Hostel Management link is NOT present initially
     const initialHostelCount = await page.locator('a[href="/admin/hostel"]').count();
@@ -312,11 +344,10 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
 
     // 5. School A ERP Admin page reloads: Hostel Management is now rendered
     await page.reload();
-    await page.waitForTimeout(2500);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible({ timeout: 15000 });
 
-    // The Hostel group only renders when at least one of its
-    // module-gated children is entitled; expand it to reach Hostel Management.
-    const hostelGroup = page.getByRole('button', { name: /^Hostel/i });
+    // The Hostel group button label includes a leading icon/emoji; match /Hostel/i.
+    const hostelGroup = page.getByRole('button', { name: /Hostel/i });
     await expect(hostelGroup).toBeVisible({ timeout: 15000 });
     await hostelGroup.click();
     await expect(page.locator('a[href="/admin/hostel"]')).toBeVisible({ timeout: 10000 });
@@ -338,11 +369,8 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
 
     // 8. School A ERP Admin page reloads: Hostel Management is GONE
     await page.reload();
-    await page.waitForTimeout(2500);
-    if (await hostelGroup.isVisible()) {
-      await hostelGroup.click().catch(() => { });
-      await page.waitForTimeout(500);
-    }
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible({ timeout: 15000 });
+    await expect(hostelGroup).toHaveCount(0);
     await expect(page.locator('a[href="/admin/hostel"]')).toHaveCount(0);
   });
 
@@ -359,20 +387,38 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
     await createAuthenticatedSession(E2E_USERS.erpAdmin.email, ERP_ADMIN_URL, context);
 
     await page.goto(`${ERP_ADMIN_URL}/admin`, { timeout: 60000 });
-    await page.waitForTimeout(1500);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible({ timeout: 15000 });
 
     // Initially NO support banner visible
     await expect(page.getByText('READ-ONLY PLATFORM ACCESS')).not.toBeVisible();
 
     // 3. Super Admin starts a support session for School A with a genuine TOTP code
-    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
+    const totpSecret = process.env.E2E_TOTP_SECRET;
+    if (!totpSecret) {
+      throw new Error('E2E_TOTP_SECRET environment variable is required for F8.');
+    }
     const realTotpCode = generateTOTP(totpSecret);
+    const wrongTotpCode = String((Number(realTotpCode) + 1) % 1000000).padStart(6, '0');
 
     // Assert that the seeded superadmin has valid MFA credentials
     const meRes = await superApi.get(`${BACKEND_URL}/api/v1/auth/me`);
     expect(meRes.status()).toBe(200);
 
     const sessionReason = `E2E Diagnostic Audit ${Date.now()}`;
+
+    // Wrong TOTP must be rejected
+    const wrongTotpRes = await superApi.post(`${BACKEND_URL}/api/v1/platform/support-sessions/request`, {
+      data: {
+        schoolId: SCHOOL_A_ID,
+        reason: sessionReason,
+        durationMinutes: 15,
+        mfaCode: wrongTotpCode,
+        mfaToken: wrongTotpCode,
+      },
+    });
+    expect([401, 403]).toContain(wrongTotpRes.status());
+
+    // Right TOTP must be accepted
     const startSessionRes = await superApi.post(`${BACKEND_URL}/api/v1/platform/support-sessions/request`, {
       data: {
         schoolId: SCHOOL_A_ID,
@@ -390,9 +436,7 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
 
     // 4. ERP Admin sees the Support Session Banner
     await page.reload();
-    await page.waitForTimeout(2000);
-
-    await expect(page.getByText('READ-ONLY PLATFORM ACCESS')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('READ-ONLY PLATFORM ACCESS')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(sessionReason)).toBeVisible();
     await expect(page.getByText(E2E_USERS.superAdmin.email)).toBeVisible();
 
@@ -405,7 +449,7 @@ test.describe('Block BM — Security, Module Governance & Audited Support Sessio
 
     // 6. ERP Admin page refreshes: Banner is GONE
     await page.reload();
-    await page.waitForTimeout(2000);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('READ-ONLY PLATFORM ACCESS')).not.toBeVisible();
 
     // 7. Audit log verification: Super Admin queries security audit logs

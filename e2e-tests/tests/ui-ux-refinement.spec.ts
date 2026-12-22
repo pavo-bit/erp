@@ -42,7 +42,10 @@ async function createAuthenticatedSession(email: string, portalUrl: string, brow
   let headers = (loginRes.headersArray ? loginRes.headersArray() : []) as CookieHeaderItem[];
 
   if (loginBody?.data?.requires2FA && loginBody?.data?.pendingToken) {
-    const totpSecret = process.env.E2E_TOTP_SECRET || 'JBSWY3DPEHPK3PXP';
+    const totpSecret = process.env.E2E_TOTP_SECRET;
+    if (!totpSecret) {
+      throw new Error('E2E_TOTP_SECRET environment variable is required for 2FA verification.');
+    }
     const code = generateTOTP(totpSecret);
     const verifyRes = await apiContext.post(`${BACKEND_URL}/api/v1/2fa/validate`, {
       data: { pendingToken: loginBody.data.pendingToken, token: code },
@@ -281,7 +284,13 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.parent.email, PARENT_PORTAL_URL, context);
 
     await page.goto(`${PARENT_PORTAL_URL}/dashboard`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
+    await page.waitForLoadState('networkidle');
+    const parentMeInfo = await page.evaluate(async () => {
+      const res = await fetch('/api/v1/auth/me', { credentials: 'include' });
+      const body = await res.json().catch(() => ({}));
+      return { status: res.status, body };
+    });
+    console.log('[Parent E2E]', { finalUrl: page.url(), authMe: parentMeInfo });
 
     // Verify Active Child selector exists in header
     await expect(page.getByText(/Active Child/i)).toBeVisible({ timeout: 15000 });
@@ -299,8 +308,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Navigate to Fees & Invoices
     await page.goto(`${PARENT_PORTAL_URL}/fees`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    await expect(page.getByText(/Fee|Invoice/i)).toBeVisible();
+    await expect(page.getByText(/Fee|Invoice/i)).toBeVisible({ timeout: 15000 });
   });
 
   // ═════════════════════════════════════════════════════════════════════

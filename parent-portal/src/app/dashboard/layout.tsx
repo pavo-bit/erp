@@ -40,7 +40,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {/* Child Selector */}
           {students.length > 0 && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Viewing Details For</label>
+              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Child:</label>
               <select
                 value={selectedStudentId || ""}
                 onChange={(e) => setSelectedStudentId(e.target.value)}

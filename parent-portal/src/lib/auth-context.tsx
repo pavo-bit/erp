@@ -44,9 +44,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await apiCall("/api/v1/auth/me");
         if (res?.role === "PARENT") {
-          setUser(res);
-          if (res.guardian?.students?.length > 0) {
-            setSelectedStudentId(res.guardian.students[0].id);
+          let nextUser: ParentUser = res;
+          if (!nextUser.guardian?.students?.length) {
+            const linked = await apiCall("/api/v1/guardians/me/students").catch(() => []);
+            const studentsList = Array.isArray(linked)
+              ? linked
+              : Array.isArray(linked?.data)
+                ? linked.data
+                : [];
+            if (studentsList.length > 0) {
+              nextUser = {
+                ...nextUser,
+                guardian: {
+                  id: nextUser.guardian?.id || studentsList[0]?.guardianId || "",
+                  schoolId: nextUser.guardian?.schoolId || studentsList[0]?.schoolId || "",
+                  primaryName: nextUser.guardian?.primaryName || nextUser.name,
+                  students: studentsList,
+                },
+              };
+            }
+          }
+          setUser(nextUser);
+          if (nextUser.guardian?.students?.length) {
+            setSelectedStudentId(nextUser.guardian.students[0].id);
           }
         } else {
           throw new Error("Not a parent");

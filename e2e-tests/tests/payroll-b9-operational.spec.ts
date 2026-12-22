@@ -21,7 +21,7 @@ test.describe("SSVM ERP B9 Payroll Operational Completion (E2E)", () => {
 
     // 3. Employee Directory & Profile
     await page.goto("/admin/hr/employees", { timeout: 60000 });
-    await expect(page.getByText("Employee Directory")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Employee Directory" })).toBeVisible();
     const firstProfileLink = page.getByRole("link", { name: "Open Profile" }).first();
     if (await firstProfileLink.isVisible()) {
       await firstProfileLink.click();
@@ -38,33 +38,33 @@ test.describe("SSVM ERP B9 Payroll Operational Completion (E2E)", () => {
 
     // 5. Bulk Salary Import (4-step UI)
     await page.goto("/admin/hr/bulk-import", { timeout: 60000 });
-    await expect(page.getByText("Bulk Salary Import")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bulk Salary Import" })).toBeVisible();
     await expect(page.getByText("Step 1: Download Import Template")).toBeVisible();
     await expect(page.getByText("Step 2: Upload & Preview")).toBeVisible();
 
     // 6. Staff Attendance & Canonical Sync
     await page.goto("/admin/hr/attendance", { timeout: 60000 });
-    await expect(page.getByText("Staff Attendance")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Staff Attendance" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sync to Payroll" })).toBeVisible();
 
     // 7. Leave Management
     await page.goto("/admin/hr/leaves", { timeout: 60000 });
-    await expect(page.getByText("Leave Management")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Leave Management" })).toBeVisible();
     await expect(page.getByText("Allocate Annual Leave Balance")).toBeVisible();
 
     // 8. Approval Inbox & Single-Admin Governance
     await page.goto("/admin/hr/approvals", { timeout: 60000 });
-    await expect(page.getByText("Payroll Approval Inbox")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Payroll Approval Inbox" })).toBeVisible();
     await expect(page.getByText("Second Approver Governance")).toBeVisible();
 
     // 9. Payroll Runs
     await page.goto("/admin/hr/runs", { timeout: 60000 });
-    await expect(page.getByText("Payroll Runs")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Payroll Runs" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Generate Draft Run" })).toBeVisible();
 
     // 10. Payslips & Bank Exports
     await page.goto("/admin/hr/payslips", { timeout: 60000 });
-    await expect(page.getByText("Payslips & Bank Exports")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Payslips & Bank Exports" })).toBeVisible();
     await expect(page.getByText("Finance Bank-Transfer CSV Export")).toBeVisible();
   });
 });
