@@ -201,7 +201,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Verify Platform Command Center
     await expect(page.getByRole('heading', { name: 'Command Center' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('School tenants')).toBeVisible();
+    await expect(page.getByText('School tenants', { exact: true })).toBeVisible();
 
     // Navigate to School Network
     await page.goto(`${SUPER_ADMIN_URL}/dashboard/schools`, { timeout: 60000 });
