@@ -129,8 +129,8 @@ CI service logs showed permission errors for cleanup `DELETE` operations on `ref
 
 ## 4. Work package PLT — Platform Settings persistence
 
-**Priority:** P1  
-**Current state:** Super Admin settings surface is read-only; persistent global settings contract/store is not implemented.
+**Priority:** P0  
+**Current state:** In implementation (`PLT-01..PLT-07`): typed allowlisted registry on global `AppConfiguration` + `ConfigHistory` with optimistic concurrency, Redis cache invalidation after commit, `/api/v1/platform/settings` API, and functional Super Admin UI.
 
 ### PLT-01 — Inventory and contract
 

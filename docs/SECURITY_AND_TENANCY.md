@@ -143,6 +143,12 @@ All 428 endpoints are grouped into five distinct security tiers:
 - Anonymous Grafana access is disabled. The datasource uses a read-only identity scoped to approved aggregate views.
 - Secrets belong in an approved deployment secret manager or CI secret store, never in committed files or workflow logs.
 
+### Platform settings (`PLT-01..PLT-07`)
+
+- Global platform configuration is stored in `app_configurations` and `config_history` (classified `"global"` in `tenantClassification.ts`, with zero `schoolId`), keeping platform-wide defaults isolated from per-school `SchoolSettings`, `BrandSettings`, and `SchoolFeature` entitlements.
+- `PlatformSettingsService` enforces an explicit allowlist registry (`PLATFORM_SETTINGS_REGISTRY`). Unknown keys fail with `400 VALIDATION_ERROR`; security invariants (`platform.security.*`) are marked `editable: false` and reject modifications with `403 READ_ONLY_SETTING`. Secret keys, credentials, and deployment environment variables are never exposed or editable.
+- Reads and writes require `SUPER_ADMIN` + `PLATFORM` audience (`requireAudience("PLATFORM")`). Mutations additionally require `mfaVerified === true` or step-up TOTP verification (`verifyUserMfaToken`), and use atomic `version` optimistic concurrency (`409 VERSION_CONFLICT`) with post-commit Redis invalidation (`platform:settings:effective`).
+
 ---
 
 Current implementation state and commit-specific verification are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).

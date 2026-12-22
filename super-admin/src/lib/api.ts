@@ -62,7 +62,17 @@ export async function apiCall(url: string, method: "GET" | "POST" | "PUT" | "PAT
     if (!res.ok) throw new Error("Server error (" + res.status + ") — please try again");
     return null;
   }
-  if (!res.ok || !data.success) throw new Error(data.error || "Request failed (" + res.status + ")");
+  if (!res.ok || !data.success) {
+    const err = new Error(data.error || "Request failed (" + res.status + ")") as Error & {
+      status?: number;
+      code?: string;
+      details?: Array<{ key: string; message: string }>;
+    };
+    err.status = res.status;
+    err.code = data.code;
+    err.details = data.details;
+    throw err;
+  }
   return data.data ?? null;
 }
 export function invalidate(key: string) { globalMutate(key); }
@@ -130,3 +140,5 @@ export function usePublicStats() { return useSWR("/api/v1/stats/public", fetcher
 export function useSearch(query: string) { return useSWR(query.length >= 2 ? `/api/v1/search?q=${query}` : null, fetcher); }
 export function useFinancialClosePeriods() { return useSWR("/api/v1/finance/governance/periods", fetcher); }
 export function useLedgerAccounts() { return useSWR("/api/v1/finance/governance/accounts", fetcher); }
+export function usePlatformSettings() { return useSWR("/api/v1/platform/settings", fetcher); }
+export function usePlatformSettingsHistory() { return useSWR("/api/v1/platform/settings/history", fetcher); }

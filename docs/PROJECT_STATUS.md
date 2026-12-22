@@ -4,8 +4,8 @@
 **Last reviewed:** 2026-12-22  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD:** `f8801cd689e4163b8b1c0fff7c2d35d098d431d5` (plus Prompt 1 foundation commits: deterministic 4-way CI sharding + coverage merge, Flutter `3.29.3` Android workflow alignment, and this status update)  
-**Latest observed CI:** [`#51042102382`](https://github.com/pavo-bit/erp/actions/runs/51042102382) on `f8801cd` — **all 17 jobs GREEN** (`backend-test 1..4`, `Migrate and RLS Tests` `252/252`, `backend-lint`, `backend-type-check`, `security-scan`, `api-hooks-sync`, all 7 `frontend-build` jobs, and `e2e-playwright` `13/13` with `--retries=0`)  
+**Audited HEAD:** `0020f2a020ebc5da1add11a1001e46adf85e6f26` (Prompt 1 verified baseline; PLT-01..PLT-07 Platform Settings implemented locally and ready for CI verification)  
+**Latest observed CI:** [`#51042102382`](https://github.com/pavo-bit/erp/actions/runs/51042102382) on `f8801cd` — **all 17 jobs GREEN** (`backend-test 1..4`, `Migrate and RLS Tests` `252/252`, `backend-lint`, `backend-type-check`, `security-scan`, `api-hooks-sync`, all 7 `frontend-build` jobs, and `e2e-playwright` `13/13` with `--retries=0`; Prompt 1 ending commit `0020f2a` + PLT-01..PLT-07 pending final push CI run)  
 **Latest observed production workflow:** [Production CI/CD](https://github.com/pavo-bit/erp/actions/workflows/deploy.yml) (blocked on external `DATABASE_URL` and `BANK_ENCRYPTION_KEY` GitHub Actions secrets; local `ssvm-backend` TypeScript build and Docker production image build verified)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
@@ -43,7 +43,7 @@ Prompt 1 engineering foundation & baseline on `main`:
 | HR & Payroll (**B1–B9**, `BANK_ENCRYPTION_KEY`) | Yes | Partial (unit/API/RLS pass; `e2e-playwright` CI pending) | Not yet verified (prod DB & `BANK_ENCRYPTION_KEY` secret pending) | Blocked (bank/statutory compliance sign-off) | No |
 | Library, Transport & Hostel | Yes | Partial (backend suite + RLS pass; `e2e-playwright` CI pending) | Not yet verified | Not yet verified (`PRD-05` GPS/SMS) | No |
 | Communications & Notifications | Partial (Phase 2 outbox/templates) | Not yet verified (external delivery unverified) | Not yet verified | Blocked (`PRD-05` SMS/DLT, email) | No |
-| Platform Super Admin & Monitoring | Partial (Phase 2 scope) | Not yet verified (Grafana proxy local-skipped; Phase 2 backend pending) | Not yet verified (`PRD-08` alert delivery) | Blocked (`PRD-01`..`PRD-03`) | No |
+| Platform Super Admin & Settings (`PLT-01..PLT-07`) | Yes (allowlisted global `AppConfiguration` + `ConfigHistory`, `/api/v1/platform/settings`, Super Admin UI) | Partial (unit `9/9`, API `5/5`, RLS `252/252`, Playwright `2/2` pass locally; CI run on final SHA pending) | Not yet verified (`PRD-08` alert delivery) | Blocked (`PRD-01`..`PRD-03`) | No |
 
 ### Current Phase 1 & production blockers
 
@@ -60,33 +60,11 @@ Prompt 1 engineering foundation & baseline on `main`:
 | Item | Value |
 |---|---|
 | Branch | `main` |
-| Audited commit | `93e6ceb0e2671acc0adbad3f02d52395f5976e0a` |
-| Commit subject | `fix(e2e): export ALLOW_DEMO_SEED, support student session cookies & api rewrites, fix parent apiCall GET method, and robustify locators` |
-| CI evidence date | 2026-11-21 UTC |
+| Baseline commit (Prompt 1) | `0020f2a020ebc5da1add11a1001e46adf85e6f26` |
+| Latest green CI run | [`#51042102382`](https://github.com/pavo-bit/erp/actions/runs/51042102382) on `f8801cd` (all 17 jobs GREEN, `e2e-playwright` `13/13` with `--retries=0`) |
+| Local PLT-01..PLT-07 verification | Backend `type-check` (0 errors), `lint` ratchet (`1139`/`1`), `platform-settings` unit (`9/9`) & API (`5/5`), `test:rls` (`252/252`), `super-admin` `tsc` + `next build`, Playwright `platform-settings.spec.ts` (`2/2` `--retries=0`) |
 
-### CI run #177
-
-[Open Continuous Integration run #177](https://github.com/pavo-bit/erp/actions/runs/44938174767)
-
-| Check | Result | Evidence note |
-|---|---|---|
-| Backend test shard 1 | **PASS** | Job completed successfully |
-| Backend test shard 2 | **PASS** | Job completed successfully |
-| Backend test shard 3 | **PASS** | Job completed successfully |
-| Backend test shard 4 | **PASS** | Job completed successfully |
-| PostgreSQL migration and restricted-role RLS | **PASS** | Hosted PostgreSQL service used |
-| Backend TypeScript type-check | **PASS** | Job passed |
-| Backend lint ratchet | **PASS** | Job passed; historical lint baseline is not zero |
-| Security scan | **PASS** | Job passed |
-| API hooks synchronization | **PASS** | Job passed |
-| ERP Admin build | **PASS** | Production build |
-| Super Admin build | **PASS** | Production build |
-| Teacher Portal build | **PASS** | Production build |
-| Student Portal build | **PASS** | Production build |
-| Parent Portal build | **PASS** | Production build |
-| Payment Portal build | **PASS** | Production build |
-| SaaS Frontend build | **PASS** | Production build |
-| Playwright E2E | **FAIL** | Five tests failed |
+> Historical note: Earlier CI run `#177` (`93e6ceb`, 2026-11-21) had 5 Playwright failures; those were resolved and superseded by `#51042102382` (`13/13` green across 3 consecutive commits).
 
 The E2E job completed seed, backend startup, portal installation/build/start, E2E type-check and its backend readiness preflight. Playwright test execution then failed.
 
@@ -173,15 +151,15 @@ Historical admission-specific documentation recorded 93/93 tests in an earlier r
 
 | Workstream | Current state | Remaining work |
 |---|---|---|
-| Playwright E2E | **PARTIAL / FAILING** | Diagnose and fix five current failures; inspect traces; run the suite twice against fresh data |
-| Platform Settings | **NOT IMPLEMENTED** | Persistent platform settings model/service, strict key allowlist, Super Admin API, audit, cache invalidation and functional UI; keep security invariants read-only |
+| Playwright E2E | **PASSING (Prompt 1 baseline)** | `13/13` passing in CI (`--retries=0`); `platform-settings.spec.ts` (`2/2`) verified locally and queued for CI |
+| Platform Settings (`PLT-01..PLT-07`) | **IMPLEMENTED & LOCALLY VERIFIED** | Global `AppConfiguration` + `version` + `ConfigHistory` + `AuditLog`, allowlisted `PlatformSettingsService`, `/api/v1/platform/settings` (`SUPER_ADMIN` + `PLATFORM` + MFA), post-commit Redis invalidation, functional Super Admin UI, unit (`9/9`), API (`5/5`), RLS (`252/252`), and Playwright (`2/2`) passing locally |
 | School shifts | **PARTIAL** | Verify published/session/effective-date behaviour; reject invalid/ambiguous mappings; test session transitions; migrate safely before removing legacy fallback |
 | Guardian identity | **PARTIAL** | Basic phone-based same-school matching exists; add multi-signal ambiguity detection and authorized staff review to prevent unrelated-family merges |
 | Admission documents | **PARTIAL** | Generic document repository upload/download exists; admission Document requirements can remain PENDING_UPLOAD. Integrate real file upload, checksum, verify/reject/re-upload history and student-profile controls |
 | Transport admissions | **PARTIAL** | Existing fleet/routes/stops/manual allocation exist. Integrate pending FacilityRequest queue, capacity-safe atomic allocation and request reconciliation |
 | Hostel admissions | **PARTIAL** | Existing manual room allocation safeguards exist. Integrate pending FacilityRequest queue and atomic request/allocation status transitions |
 | Shared operational filters | **NOT IMPLEMENTED AS COMMON CONTRACT** | Shared server-side query/filter/pagination contract and reusable frontend filter bar |
-| Maintenance cleanup permissions | **NEEDS INVESTIGATION** | Resolve CI errors for `refresh_tokens` and `otps` cleanup under least privilege |
+| Maintenance cleanup permissions | **RESOLVED (Prompt 1)** | `trusted-token-cleanup.test.ts` (`6/6`) verifies `SECURITY DEFINER` cleanup for `refresh_tokens` and `otps` under restricted roles |
 | Per-school telemetry | **PARTIAL / VERIFY** | Implement real tenant-scoped telemetry for any currently null/unavailable measurements |
 | Finance policy | **OWNER APPROVAL REQUIRED** | Approve partial-payment, refund/reversal and chart-of-accounts rules before live collection |
 
@@ -201,24 +179,21 @@ Historical admission-specific documentation recorded 93/93 tests in an earlier r
 
 ## 6. Known quality baseline
 
-- Backend lint baseline was previously reported at approximately 1,150 existing findings and one warning. The latest CI lint-ratchet job passed. This is not proof that the entire repository has zero lint findings.
-- Local Docker Desktop/daemon was previously unavailable on the developer workstation. Local database-dependent test execution remains blocked until local services are restored.
-- Hosted GitHub Actions jobs successfully provision disposable PostgreSQL/Redis services and passed backend/RLS checks in CI run #177.
+- Backend lint baseline is pinned at `1139` errors and `1` warning (`1140` total). The latest lint-ratchet check passed.
+- Local Docker PostgreSQL (`5433`) and Redis (`6379`) are operational for local unit, API, RLS (`252/252`), and Playwright verification.
 - Do not repeat old exact test totals, model counts, endpoint counts or branch names unless regenerated/verified against the current repository.
 
 ## 7. Immediate next actions
 
-1. Push R0.1–R0.4 commits and run full CI; verify Playwright F1b/F7/F8 resolve and assess remaining failures.
-2. Fix any remaining Playwright failures with evidence; run the suite twice against fresh seeded data.
-3. Run and inspect complete CI on the resulting main commit.
-4. Configure production `DATABASE_URL` only after the real production database is ready.
-5. Continue with Platform Settings and admission workflows following [PROJECT_PLAN_LOW_LEVEL.md](PROJECT_PLAN_LOW_LEVEL.md).
+1. Commit and push `PLT-01..PLT-07` changes on `main` and confirm all CI + `security-scan` jobs pass on the pushed SHA.
+2. Continue Prompt 2 feature workstreams (school shifts, guardian identity ambiguity, admission documents, transport/hostel queues, staff Android app) following [PROJECT_PLAN_LOW_LEVEL.md](PROJECT_PLAN_LOW_LEVEL.md).
+3. Configure production `DATABASE_URL` and `BANK_ENCRYPTION_KEY` secrets only after the real production database is provisioned.
 
 ## 8. Release decision
 
 **NOT READY FOR PRODUCTION ACCEPTANCE.**
 
-Reason: latest CI run passes backend, RLS, static checks, security scanning and all seven portal builds, but Playwright has five failures. The production database pre-check cannot run because its secret is absent. Live external integrations, deployment proof and backup/restore evidence remain incomplete.
+Reason: Prompt 1 foundation and `PLT-01..PLT-07` Platform Settings pass static checks, backend/RLS tests, and local Playwright E2E, while Prompt 2 feature workstreams (shifts, guardian ambiguity, admission documents, facility queues, Staff Android app) and `PRD-01..PRD-09` external/infrastructure dependencies remain incomplete.
 
 Change this decision only when relevant tasks have current, commit-specific evidence.
 

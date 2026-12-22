@@ -116,6 +116,17 @@ Server-resolved identity and tenant context are authoritative; a client-supplied
 
 The general bulk-import route family is under `/api/v1/admin/import/*`; the admission bulk workflow is under `/api/v1/admin/admissions/bulk`. The staged workflow is template selection, parsing, column mapping, validation, duplicate review, preview, transactional commit and job/audit history.
 
+### Platform settings (`PLT-01..PLT-07`)
+
+Global platform configuration endpoints under `/api/v1/platform/settings` (distinct from school-level `/api/v1/admin/saas-settings`):
+
+- `GET /api/v1/platform/settings` — returns effective global settings, defaults, override flags, sensitivity metadata, and current optimistic-concurrency `version`.
+- `PUT /api/v1/platform/settings` — validates allowlisted editable keys (`BRANDING`, `FEATURES`), enforces `expectedVersion` (`409 VERSION_CONFLICT` on stale updates), persists to `app_configurations` + `config_history` + global `audit_logs` (`schoolId: null`), and invalidates the Redis cache post-commit.
+- `POST /api/v1/platform/settings/reset` — resets specified or all editable keys back to registry defaults with `expectedVersion` concurrency protection.
+- `GET /api/v1/platform/settings/history` — returns recent global `ConfigHistory` entries.
+
+All four endpoints require `SUPER_ADMIN` + `PLATFORM` audience; `PUT` and `POST /reset` additionally require an MFA-verified session (`mfaVerified === true`) or a valid step-up TOTP `mfaCode`. Read-only `platform.security.*` invariants return `403 READ_ONLY_SETTING`.
+
 ### OpenAPI
 
 The repository-level `ssvm_openapi_documentation.json` is the API reference artifact. Validate it against currently mounted routes before treating endpoint totals or route descriptions in historical reports as current.

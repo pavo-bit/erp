@@ -10,6 +10,11 @@ import { verifyUserMfaToken } from "../lib/authPrisma";
 import { register } from "../middleware/metrics";
 import { KpiRegistry, KpiResult } from "../kpi/registry";
 import { createProxyMiddleware } from "http-proxy-middleware";
+import { z } from "zod";
+import {
+  PlatformSettingsError,
+  PlatformSettingsService,
+} from "../services/platform-settings.service";
 
 const router = Router();
 
@@ -537,6 +542,193 @@ router.get(
     } catch (err: unknown) {
       logger.error({ err }, "Failed to fetch platform KPIs");
       res.status(500).json({ success: false, error: "Failed to fetch platform KPIs" });
+    }
+  }
+);
+
+const updatePlatformSettingsSchema = z.object({
+  settings: z.record(z.string(), z.unknown()),
+  expectedVersion: z.number().int().min(1),
+  reason: z.string().trim().max(240).optional(),
+  mfaCode: z.string().trim().min(6).max(12).optional(),
+});
+
+const resetPlatformSettingsSchema = z.object({
+  keys: z.array(z.string().min(1)).optional(),
+  expectedVersion: z.number().int().min(1),
+  reason: z.string().trim().max(240).optional(),
+  mfaCode: z.string().trim().min(6).max(12).optional(),
+});
+
+async function requirePlatformSettingsMfa(req: AuthRequest, res: Response, next: () => void): Promise<void> {
+  if (req.user?.mfaVerified === true) {
+    next();
+    return;
+  }
+
+  const mfaCode = typeof req.body?.mfaCode === "string" ? req.body.mfaCode.trim() : "";
+  if (mfaCode && req.user?.email) {
+    const mfaCheck = await verifyUserMfaToken(req.user.email, mfaCode);
+    if (mfaCheck.success) {
+      next();
+      return;
+    }
+    res.status(403).json({
+      success: false,
+      error: mfaCheck.error || "Invalid MFA verification code",
+      code: "MFA_REQUIRED",
+    });
+    return;
+  }
+
+  res.status(403).json({
+    success: false,
+    error: "MFA verification required to modify platform settings",
+    code: "MFA_REQUIRED",
+  });
+}
+
+router.get(
+  "/settings",
+  authenticate,
+  requireRole("SUPER_ADMIN"),
+  requireAudience("PLATFORM"),
+  async (_req: AuthRequest, res: Response) => {
+    try {
+      const snapshot = await PlatformSettingsService.getEffectiveSettings();
+      res.json({ success: true, data: snapshot });
+    } catch (err: unknown) {
+      logger.error({ err }, "Failed to load platform settings");
+      res.status(500).json({ success: false, error: "Failed to load platform settings", code: "INTERNAL_ERROR" });
+    }
+  }
+);
+
+router.put(
+  "/settings",
+  authenticate,
+  requireRole("SUPER_ADMIN"),
+  requireAudience("PLATFORM"),
+  requirePlatformSettingsMfa,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = updatePlatformSettingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: "Invalid platform settings request payload",
+        code: "INVALID_PAYLOAD",
+        details: parsed.error.issues.map((i) => ({ key: i.path.join("."), message: i.message })),
+      });
+      return;
+    }
+
+    try {
+      const actorId = req.user?.userId || req.user?.id;
+      if (!actorId) {
+        res.status(401).json({ success: false, error: "Missing authenticated platform user", code: "UNAUTHORIZED" });
+        return;
+      }
+
+      const result = await PlatformSettingsService.updateSettings({
+        updates: parsed.data.settings,
+        expectedVersion: parsed.data.expectedVersion,
+        actorId,
+        reason: parsed.data.reason,
+        ipAddress: req.ip || null,
+      });
+
+      res.json({
+        success: true,
+        data: {
+          ...result.snapshot,
+          changedKeys: result.changedKeys,
+        },
+      });
+    } catch (err: unknown) {
+      if (err instanceof PlatformSettingsError) {
+        res.status(err.statusCode).json({
+          success: false,
+          error: err.message,
+          code: err.code,
+          details: err.details,
+        });
+        return;
+      }
+      logger.error({ err }, "Failed to update platform settings");
+      res.status(500).json({ success: false, error: "Failed to update platform settings", code: "INTERNAL_ERROR" });
+    }
+  }
+);
+
+router.post(
+  "/settings/reset",
+  authenticate,
+  requireRole("SUPER_ADMIN"),
+  requireAudience("PLATFORM"),
+  requirePlatformSettingsMfa,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = resetPlatformSettingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: "Invalid platform settings reset payload",
+        code: "INVALID_PAYLOAD",
+        details: parsed.error.issues.map((i) => ({ key: i.path.join("."), message: i.message })),
+      });
+      return;
+    }
+
+    try {
+      const actorId = req.user?.userId || req.user?.id;
+      if (!actorId) {
+        res.status(401).json({ success: false, error: "Missing authenticated platform user", code: "UNAUTHORIZED" });
+        return;
+      }
+
+      const result = await PlatformSettingsService.resetSettings({
+        keys: parsed.data.keys,
+        expectedVersion: parsed.data.expectedVersion,
+        actorId,
+        reason: parsed.data.reason,
+        ipAddress: req.ip || null,
+      });
+
+      res.json({
+        success: true,
+        data: {
+          ...result.snapshot,
+          changedKeys: result.changedKeys,
+        },
+      });
+    } catch (err: unknown) {
+      if (err instanceof PlatformSettingsError) {
+        res.status(err.statusCode).json({
+          success: false,
+          error: err.message,
+          code: err.code,
+          details: err.details,
+        });
+        return;
+      }
+      logger.error({ err }, "Failed to reset platform settings");
+      res.status(500).json({ success: false, error: "Failed to reset platform settings", code: "INTERNAL_ERROR" });
+    }
+  }
+);
+
+router.get(
+  "/settings/history",
+  authenticate,
+  requireRole("SUPER_ADMIN"),
+  requireAudience("PLATFORM"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const limit = Number(req.query.limit || 30);
+      const history = await PlatformSettingsService.getHistory(Number.isFinite(limit) ? limit : 30);
+      res.json({ success: true, data: history });
+    } catch (err: unknown) {
+      logger.error({ err }, "Failed to load platform settings history");
+      res.status(500).json({ success: false, error: "Failed to load platform settings history", code: "INTERNAL_ERROR" });
     }
   }
 );

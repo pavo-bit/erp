@@ -4526,6 +4526,7 @@ model AppConfiguration {
   type        String   @default("STRING") // STRING, BOOLEAN, NUMBER, JSON
   description String?
   isSecret    Boolean  @default(false)
+  version     Int      @default(1)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   updatedBy   String?
