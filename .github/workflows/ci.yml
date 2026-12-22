@@ -308,6 +308,8 @@ jobs:
           cache-dependency-path: './ssvm-backend/package-lock.json'
       - run: npm ci
       - name: TypeScript Check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run type-check
 
   backend-lint:
