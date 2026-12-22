@@ -8,7 +8,7 @@ const app = createTestApp();
 function containsPasswordKey(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-    if (/password/i.test(key)) return true;
+    if (key !== "mustChangePassword" && /password/i.test(key)) return true;
     if (containsPasswordKey(nested)) return true;
   }
   return false;

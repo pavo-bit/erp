@@ -266,7 +266,7 @@ router.post("/provision", authenticate, requireRole("SUPER_ADMIN"), async (req, 
       // Create School ERP Admin User
       const plainPassword = adminPassword || crypto.randomBytes(12).toString("base64url");
       const hashedPassword = await hashPassword(plainPassword);
-      
+
       const adminDbUrl = process.env.DATABASE_URL_TEST_FIXTURE || process.env.DIRECT_URL || process.env.DATABASE_URL_ADMIN;
       let adminUser;
       if (adminDbUrl) {
@@ -366,35 +366,37 @@ router.post(
   async (req: AuthRequest, res) => {
     try {
       const schoolId = String(req.params.schoolId);
-      const adminUser = await prisma.user.findFirst({
-        where: { schoolId, role: "ERP_ADMIN", isActive: true },
-        orderBy: { createdAt: "asc" },
+      const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+      const passwordHash = await hashPassword(temporaryPassword);
+
+      const adminUser = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+        const found = await tx.user.findFirst({
+          where: { schoolId, role: "ERP_ADMIN", isActive: true },
+          orderBy: { createdAt: "asc" },
+        });
+        if (!found) return null;
+
+        await tx.user.update({
+          where: { id: found.id },
+          data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() },
+        });
+        await tx.passwordSetupToken.updateMany({
+          where: { userId: found.id, usedAt: null, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: found.id, isRevoked: false },
+          data: { revokedAt: new Date(), isRevoked: true },
+        });
+        await tx.userSession.updateMany({
+          where: { userId: found.id, isActive: true },
+          data: { isActive: false },
+        });
+        return found;
       });
       if (!adminUser) {
         return res.status(404).json({ success: false, error: "School ERP Admin not found" });
       }
-
-      const temporaryPassword = crypto.randomBytes(18).toString("base64url");
-      const passwordHash = await hashPassword(temporaryPassword);
-
-      await prisma.$transaction(async (tx) => {
-        await tx.user.update({
-          where: { id: adminUser.id },
-          data: { passwordHash, mustChangePassword: true, passwordChangedAt: new Date() },
-        });
-        await tx.passwordSetupToken.updateMany({
-          where: { userId: adminUser.id, usedAt: null, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-        await tx.refreshToken.updateMany({
-          where: { userId: adminUser.id, isRevoked: false },
-          data: { revokedAt: new Date(), isRevoked: true },
-        });
-        await tx.userSession.updateMany({
-          where: { userId: adminUser.id, isActive: true },
-          data: { isActive: false },
-        });
-      });
 
       await createAuditLog({
         data: {

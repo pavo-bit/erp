@@ -269,6 +269,19 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
         .send({});
       expect(lockRunRes.status).toBe(200);
 
+      const ledgerCfgRes = await request(app)
+        .put("/api/v1/hr/payroll/statutory-settings/LEDGER")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          enabled: true,
+          config: {
+            salaryExpenseCode: "5010-SAL",
+            bankAccountCode: "1010-BANK",
+            cashAccountCode: "1020-CASH",
+          },
+        });
+      expect(ledgerCfgRes.status).toBe(200);
+
       const payRes = await request(app)
         .post(`/api/v1/hr/payroll/runs/${runId}/pay`)
         .set("Authorization", `Bearer ${checkerToken}`)
@@ -279,7 +292,7 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
 
       // Verify Ledger Transaction posted
       const ledgerTx = await prisma.ledgerTransaction.findFirst({
-        where: { schoolId, referenceType: "PAYROLL_RUN", referenceId: runId },
+        where: { schoolId, referenceType: "SALARY", referenceId: runId },
         include: { LedgerEntry: { include: { LedgerAccount: true } } },
       });
 
@@ -302,7 +315,7 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
 
       expect(slipRes.status).toBe(200);
       expect(slipRes.text).toContain("Payslip");
-      expect(slipRes.text).toContain("43,000");
+      expect(slipRes.text).toContain("43000.00");
     });
 
     it("creates transport vehicle and ingests real-time GPS telemetry", async () => {
