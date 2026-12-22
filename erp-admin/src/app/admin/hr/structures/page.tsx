@@ -276,7 +276,20 @@ export default function SalaryStructuresPage() {
                   <td className="px-3 py-2 text-xs">{a.effectiveFrom.slice(0, 10)}</td>
                   <td className="px-3 py-2 text-right font-mono">{formatInr(a.basicPay)}</td>
                   <td className="px-3 py-2">
-                    <StatusBadge status={assignmentDisplayStatus(a.status, a.effectiveFrom)} />
+                    <StatusBadge
+                      status={assignmentDisplayStatus(a.status, a.effectiveFrom)}
+                      color={
+                        a.status === "ACTIVE"
+                          ? "#16a34a"
+                          : a.status === "APPROVED"
+                            ? "#2563eb"
+                            : a.status === "PENDING_APPROVAL"
+                              ? "#d97706"
+                              : a.status === "REJECTED"
+                                ? "#dc2626"
+                                : "#64748b"
+                      }
+                    />
                   </td>
                 </tr>
               ))}
