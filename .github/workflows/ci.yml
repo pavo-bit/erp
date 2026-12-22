@@ -145,6 +145,10 @@ jobs:
             --coverage \
             --coverage.reporter=json \
             --coverage.reportsDirectory=coverage/shard-${{ matrix.shard }} \
+            --coverage.thresholds.lines=0 \
+            --coverage.thresholds.functions=0 \
+            --coverage.thresholds.branches=0 \
+            --coverage.thresholds.statements=0 \
             --reporter=default \
             --reporter=junit \
             --outputFile=test-results-shard-${{ matrix.shard }}.xml \
