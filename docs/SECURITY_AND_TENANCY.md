@@ -115,6 +115,19 @@ All 428 endpoints are grouped into five distinct security tiers:
    - **PostgreSQL RLS Suites:** 217/217 real PostgreSQL 16 tests passing (`npm run test:rls`).
    - **Route Boundaries Suite:** 10/10 security test files passing (`vitest run src/tests/security/`).
 
+### Bank Encryption Key Management (`BANK_ENCRYPTION_KEY`)
+
+- **Startup Enforcement (`src/config/validate-env.ts`):** `BANK_ENCRYPTION_KEY` (exactly 64 hex characters / 32 bytes) and `BANK_ENCRYPTION_KEY_VERSION` (1–16 alphanumeric, `_`, or `-` characters, e.g., `v1`) are validated at boot in `production` and whenever `HR_PAYROLL` can run (`HR_PAYROLL_DISABLED !== "true"`). Missing, short, or non-hex keys fail closed and exit the process.
+- **Key Generation:** Generate a fresh 256-bit key in a secure secret store (AWS Secrets Manager / GitHub Secrets) without committing it:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+- **Zero-Downtime Key Rotation (`BANK_ENCRYPTION_PREVIOUS_KEYS`):**
+  1. Generate a new 64-hex key and assign a new `BANK_ENCRYPTION_KEY_VERSION` (e.g., `v2`).
+  2. Move the previous active version and key into `BANK_ENCRYPTION_PREVIOUS_KEYS` as comma-separated `version:hex` pairs (e.g., `v1:<old_64_hex_key>`).
+  3. Deploy so new writes encrypt with `v2` while existing `v1` rows continue decrypting via `BANK_ENCRYPTION_PREVIOUS_KEYS`.
+  4. Re-encrypt older `keyVersion` rows to `v2` if retiring `v1`, then remove `v1` from `BANK_ENCRYPTION_PREVIOUS_KEYS`.
+
 ## Bulk-import and monitoring security contracts
 
 ### Bulk import

@@ -26,6 +26,8 @@ services:
       DATABASE_URL: postgresql://ssvm:ssvm@postgres:5432/ssvm_e2e?schema=public
       REDIS_URL: redis://redis:6379
       NODE_ENV: test
+      BANK_ENCRYPTION_KEY: ${BANK_ENCRYPTION_KEY:?BANK_ENCRYPTION_KEY is required}
+      BANK_ENCRYPTION_KEY_VERSION: ${BANK_ENCRYPTION_KEY_VERSION:-v1}
     ports:
       - '4000:4000'
     depends_on:

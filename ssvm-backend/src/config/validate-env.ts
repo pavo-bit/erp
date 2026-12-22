@@ -12,6 +12,19 @@ import { PrismaClient } from "@prisma/client";
  * Called AFTER secrets are loaded from AWS Secrets Manager.
  */
 
+const bankEncryptionKeySchema = z
+  .string()
+  .length(64, "BANK_ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)")
+  .regex(/^[0-9a-fA-F]+$/, "BANK_ENCRYPTION_KEY must be a valid hex string");
+
+const bankEncryptionKeyVersionSchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{1,16}$/, "BANK_ENCRYPTION_KEY_VERSION must be 1-16 alphanumeric, '_' or '-' characters");
+
+function isHrPayrollEnabledInEnv(): boolean {
+  return process.env.HR_PAYROLL_DISABLED !== "true";
+}
+
 const productionSecretsSchema = z.object({
   // Database
   DATABASE_URL: z.string().min(1),
@@ -40,6 +53,8 @@ const productionSecretsSchema = z.object({
   FIELD_ENCRYPTION_KEY: z.string()
     .length(64, "FIELD_ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)")
     .regex(/^[0-9a-fA-F]+$/, "FIELD_ENCRYPTION_KEY must be a valid hex string"),
+  BANK_ENCRYPTION_KEY: bankEncryptionKeySchema,
+  BANK_ENCRYPTION_KEY_VERSION: bankEncryptionKeyVersionSchema,
 
   // Razorpay — production MUST use live keys
   RAZORPAY_KEY_ID: z.string().refine(
@@ -68,6 +83,11 @@ const developmentSecretsSchema = z.object({
   REFRESH_TOKEN_PRIVATE_KEY: z.string().min(1),
   REFRESH_TOKEN_PUBLIC_KEY: z.string().min(1),
   FIELD_ENCRYPTION_KEY: z.string().min(1),
+});
+
+const developmentBankSecretsSchema = z.object({
+  BANK_ENCRYPTION_KEY: bankEncryptionKeySchema,
+  BANK_ENCRYPTION_KEY_VERSION: bankEncryptionKeyVersionSchema,
 });
 
 const LEGACY_GRAFANA_PASSWORD = "grafana_ro_secure_pass_2026";
@@ -112,7 +132,10 @@ async function checkGrafanaLegacyPassword(): Promise<void> {
  */
 export async function validateEnvironment(): Promise<void> {
   const isProduction = process.env.NODE_ENV === "production";
-  const schema = isProduction ? productionSecretsSchema : developmentSecretsSchema;
+  const baseSchema = isProduction ? productionSecretsSchema : developmentSecretsSchema;
+  const schema = !isProduction && isHrPayrollEnabledInEnv()
+    ? baseSchema.merge(developmentBankSecretsSchema)
+    : baseSchema;
 
   const result = schema.safeParse(process.env);
 

@@ -198,6 +198,8 @@ services:
       PORT: 5000
       REDIS_URL: redis://redis:6379
       METRICS_TOKEN: ${METRICS_TOKEN}
+      BANK_ENCRYPTION_KEY: ${BANK_ENCRYPTION_KEY:?BANK_ENCRYPTION_KEY is required}
+      BANK_ENCRYPTION_KEY_VERSION: ${BANK_ENCRYPTION_KEY_VERSION:-v1}
       UPLOAD_DIR: /app/uploads
       AWS_REGION: ${AWS_REGION:-ap-south-1}
     env_file:

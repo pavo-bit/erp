@@ -32,6 +32,15 @@ const envSchema = z.object({
     .length(64, "FIELD_ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)")
     .regex(/^[0-9a-fA-F]+$/, "FIELD_ENCRYPTION_KEY must be a valid hex string"),
 
+  // ─── Bank Account Encryption (B9 / P1.1) ───
+  BANK_ENCRYPTION_KEY: z.string()
+    .regex(/^[0-9a-fA-F]{64}$/, "BANK_ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)")
+    .optional(),
+  BANK_ENCRYPTION_KEY_VERSION: z.string()
+    .regex(/^[a-zA-Z0-9_-]{1,16}$/, "BANK_ENCRYPTION_KEY_VERSION must be 1-16 alphanumeric, '_' or '-' characters")
+    .default("v1"),
+  BANK_ENCRYPTION_PREVIOUS_KEYS: z.string().optional(),
+
   // ─── Redis (Phase 2+) ───
   REDIS_URL: z.string().optional(),
   LATE_FINE_JOB_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),

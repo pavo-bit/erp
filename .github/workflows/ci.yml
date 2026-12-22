@@ -130,6 +130,12 @@ jobs:
           PGPASSWORD="$APP_DB_PASSWORD" psql --host localhost --username ssvm_app --dbname ssvm_test \
             --command 'SELECT current_user, r.rolsuper, r.rolbypassrls, (SELECT count(*) FROM pg_policy) AS policy_count FROM pg_roles r WHERE r.rolname = current_user;'
 
+      - name: Generate ephemeral CI encryption key
+        shell: bash
+        run: |
+          echo "BANK_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")" >> "$GITHUB_ENV"
+          echo "BANK_ENCRYPTION_KEY_VERSION=v1" >> "$GITHUB_ENV"
+
       - name: Run Tests with Coverage
         shell: bash
         run: |
@@ -487,6 +493,8 @@ jobs:
           export NODE_ENV=development
           export ALLOW_DEMO_SEED=true
           export FIELD_ENCRYPTION_KEY="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          export BANK_ENCRYPTION_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          export BANK_ENCRYPTION_KEY_VERSION="v1"
           export HOST=0.0.0.0
           export PORT=5000
           nohup npx tsx src/index.ts > "$RUNNER_TEMP/backend.log" 2>&1 < /dev/null &
