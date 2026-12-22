@@ -75,15 +75,17 @@ describe('Auth API Routes', () => {
     });
 
     it('allows a parent to sign in with their registered mobile number on the Parent Portal', async () => {
+      const mobile = `98${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+      const formattedMobile = `+91 ${mobile.slice(0, 5)} ${mobile.slice(5)}`;
       const parentPasswordHash = await bcrypt.hash(validPassword, 10);
       const parent = await prisma.user.create({
         data: {
-          email: `parent_${Date.now()}@test.school`,
+          email: `parent_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@test.school`,
           name: 'Test Parent',
           passwordHash: parentPasswordHash,
           role: Role.PARENT,
           schoolId,
-          phone: '9876543210',
+          phone: mobile,
           isActive: true,
         },
       });
@@ -92,7 +94,7 @@ describe('Auth API Routes', () => {
           schoolId,
           userId: parent.id,
           primaryName: 'Test Parent',
-          primaryPhone: '9876543210',
+          primaryPhone: mobile,
         },
       });
       await prisma.student.update({
@@ -102,7 +104,7 @@ describe('Auth API Routes', () => {
 
       const res = await request(app)
         .post('/api/v1/auth/login')
-        .send({ email: '+91 98765 43210', password: validPassword, portal: 'parent-portal' });
+        .send({ email: formattedMobile, password: validPassword, portal: 'parent-portal' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -112,15 +114,16 @@ describe('Auth API Routes', () => {
     });
 
     it('does not allow mobile-number sign-in through a non-parent portal', async () => {
+      const mobile = `97${String(Math.floor(10000000 + Math.random() * 89999999))}`;
       const parentPasswordHash = await bcrypt.hash(validPassword, 10);
       const parent = await prisma.user.create({
         data: {
-          email: `parent_portal_${Date.now()}@test.school`,
+          email: `parent_portal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@test.school`,
           name: 'Test Parent',
           passwordHash: parentPasswordHash,
           role: Role.PARENT,
           schoolId,
-          phone: '9876543210',
+          phone: mobile,
           isActive: true,
         },
       });
@@ -129,13 +132,13 @@ describe('Auth API Routes', () => {
           schoolId,
           userId: parent.id,
           primaryName: 'Test Parent',
-          primaryPhone: '9876543210',
+          primaryPhone: mobile,
         },
       });
 
       const res = await request(app)
         .post('/api/v1/auth/login')
-        .send({ email: '9876543210', password: validPassword, portal: 'erp-admin' });
+        .send({ email: mobile, password: validPassword, portal: 'erp-admin' });
 
       expect(res.status).toBe(401);
       expect(res.body.error).toContain('Invalid credentials');

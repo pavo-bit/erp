@@ -16,6 +16,7 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
   let superAdminToken: string;
   let teacherToken: string;
   let teacherId: string;
+  let teacherUserId: string;
   let studentId: string;
   let testClassId: string;
 
@@ -39,6 +40,7 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
 
     const teacher = await createTestUser(Role.TEACHER, schoolId);
     teacherToken = teacher.token;
+    teacherUserId = teacher.user.id;
 
     // Create Teacher domain record
     const teacherRecord = await prisma.teacher.create({
@@ -210,38 +212,74 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
   // PHASE 4: HR, PROCUREMENT, LIBRARY & TRANSPORT
   // ═════════════════════════════════════════════════════════════════════════
   describe("Phase 4: Operations, Payroll, Library & Transport", () => {
-    let salaryId: string;
     let vehicleId: string;
 
     it("posts salary payout to General Ledger (Salaries Expense -> Bank)", async () => {
-      // Create pending salary record
-      const salary = await prisma.salary.create({
-        data: {
-          schoolId,
-          teacherId,
-          month: 10,
-          year: 2026,
-          basicPay: 40000,
-          allowances: 5000,
-          deductions: 2000,
-          netPay: 43000,
-          status: "PENDING",
-        },
-      });
-      salaryId = salary.id;
+      const checker = await createTestUser(Role.ERP_ADMIN, schoolId);
+      const checkerToken = checker.token;
+
+      // Seed working calendar for Oct 2026
+      const days = Array.from({ length: 31 }, (_, i) => ({
+        date: `2026-10-${String(i + 1).padStart(2, "0")}`,
+        dayType: "WORKING",
+        scheduledUnits: 1,
+        isPaid: true,
+      }));
+      const calRes = await request(app)
+        .put("/api/v1/hr/payroll/calendar")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ calendarCode: "SCHOOL", days });
+      expect(calRes.status).toBe(200);
+
+      // Maker creates salary assignment, independent checker approves it
+      const assignRes = await request(app)
+        .post("/api/v1/hr/payroll/assignments")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          userId: teacherUserId,
+          effectiveFrom: "2026-10-01",
+          basicPay: 43000,
+          calendarCode: "SCHOOL",
+        });
+      expect(assignRes.status).toBe(201);
+
+      const approveAssignRes = await request(app)
+        .post(`/api/v1/hr/payroll/assignments/${assignRes.body.data.id}/approve`)
+        .set("Authorization", `Bearer ${checkerToken}`)
+        .send({});
+      expect(approveAssignRes.status).toBe(200);
+
+      // Maker generates payroll run, independent checker approves, locks, and pays
+      const runRes = await request(app)
+        .post("/api/v1/hr/payroll/runs")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ month: 10, year: 2026 });
+      expect(runRes.status).toBe(201);
+      const runId = runRes.body.data.id;
+
+      const approveRunRes = await request(app)
+        .post(`/api/v1/hr/payroll/runs/${runId}/approve`)
+        .set("Authorization", `Bearer ${checkerToken}`)
+        .send({});
+      expect(approveRunRes.status).toBe(200);
+
+      const lockRunRes = await request(app)
+        .post(`/api/v1/hr/payroll/runs/${runId}/lock`)
+        .set("Authorization", `Bearer ${checkerToken}`)
+        .send({});
+      expect(lockRunRes.status).toBe(200);
 
       const payRes = await request(app)
-        .put(`/api/v1/hr/salaries/${salaryId}/pay`)
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({ paymentMode: "BANK" });
-
+        .post(`/api/v1/hr/payroll/runs/${runId}/pay`)
+        .set("Authorization", `Bearer ${checkerToken}`)
+        .send({ paymentMode: "BANK", paymentReference: `UTR-BIZ-${uid}` });
       expect(payRes.status).toBe(200);
       expect(payRes.body.success).toBe(true);
       expect(payRes.body.data.status).toBe("PAID");
 
       // Verify Ledger Transaction posted
       const ledgerTx = await prisma.ledgerTransaction.findFirst({
-        where: { schoolId, referenceType: "SALARY", referenceId: salaryId },
+        where: { schoolId, referenceType: "PAYROLL_RUN", referenceId: runId },
         include: { LedgerEntry: { include: { LedgerAccount: true } } },
       });
 
@@ -252,9 +290,15 @@ describe("Master Execution Verification: Business Modules Completion (Phases 2, 
       expect(Number(creditEntry?.creditAmount)).toBe(43000);
 
       // Verify printable payslip
-      const slipRes = await request(app)
-        .get(`/api/v1/hr/salaries/${salaryId}/payslip`)
+      const itemsRes = await request(app)
+        .get(`/api/v1/hr/payroll/runs/${runId}/items`)
         .set("Authorization", `Bearer ${adminToken}`);
+      expect(itemsRes.status).toBe(200);
+      const itemId = itemsRes.body.data[0].id;
+
+      const slipRes = await request(app)
+        .get(`/api/v1/hr/payroll/payslips/${itemId}`)
+        .set("Authorization", `Bearer ${teacherToken}`);
 
       expect(slipRes.status).toBe(200);
       expect(slipRes.text).toContain("Payslip");
