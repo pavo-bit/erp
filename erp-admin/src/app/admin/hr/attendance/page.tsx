@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type Employee = { id: string; name: string; role: string; employeeId?: string | null };
@@ -100,7 +100,7 @@ export default function StaffAttendancePage() {
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
         title="Staff Attendance"
-        description="Record daily staff attendance and sync unpaid absences to the monthly payroll run"
+        subtitle="Record daily staff attendance and sync unpaid absences to the monthly payroll run"
       />
       <PayrollSubNav governance={governance} />
 
@@ -177,7 +177,7 @@ export default function StaffAttendancePage() {
             {records.map((r) => (
               <tr key={r.id}>
                 <td className="px-4 py-2">{r.employeeName || r.userId}</td>
-                <td className="px-4 py-2"><StatusBadge status={r.status} /></td>
+                <td className="px-4 py-2"><StatusBadge status={r.status} color={payrollStatusColor(r.status)} /></td>
                 <td className="px-4 py-2 text-right font-mono">{r.units}</td>
                 <td className="px-4 py-2 text-xs text-slate-500">{r.source || "MANUAL"}</td>
                 <td className="px-4 py-2 text-xs text-slate-500">{r.remarks || "—"}</td>

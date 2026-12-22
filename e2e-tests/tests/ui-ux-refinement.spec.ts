@@ -119,10 +119,9 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.erpAdmin.email, ERP_ADMIN_URL, context);
 
     await page.goto(`${ERP_ADMIN_URL}/admin`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     // Verify Overview KPI Cards
-    await expect(page.getByText('Enrolled Students')).toBeVisible();
+    await expect(page.getByText('Enrolled Students')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Teaching Faculty')).toBeVisible();
     await expect(page.getByText(/Today's Attendance/i)).toBeVisible();
     await expect(page.getByText('Fee Collections')).toBeVisible();
@@ -135,8 +134,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Clicking "Import Students" navigates directly to the dedicated import page
     await page.getByRole('link', { name: /Import Students/i }).click();
-    await page.waitForTimeout(1500);
-    expect(page.url()).toContain('/admin/students/import');
+    await page.waitForURL(/\/admin\/students\/import/, { timeout: 15000 });
     await expect(page.getByText('Bulk Student Import')).toBeVisible();
     await expect(page.getByText('Step 1 — Download Official Template')).toBeVisible();
   });
@@ -149,7 +147,6 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.erpAdmin.email, ERP_ADMIN_URL, context);
 
     await page.goto(`${ERP_ADMIN_URL}/admin/students`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     const addStudentBtn = page.getByTestId('header-add-student-btn');
     await expect(addStudentBtn).toBeVisible({ timeout: 15000 });
@@ -178,10 +175,7 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Click "Add Another" to register Student 2
     await page.getByRole('button', { name: 'Add Another' }).click();
-    await page.waitForTimeout(500);
-
-    const firstNameVal = await page.locator('input[name="firstName"]').inputValue();
-    expect(firstNameVal).toBe('');
+    await expect(page.locator('input[name="firstName"]')).toHaveValue('', { timeout: 10000 });
 
     // Fill Student 2
     const student2Name = `Diya E2E ${uniqueStamp}`;
@@ -192,9 +186,8 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Click "Done"
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.waitForTimeout(1500);
 
-    await expect(page.getByText('Register New Student')).not.toBeVisible();
+    await expect(page.getByText('Register New Student')).not.toBeVisible({ timeout: 10000 });
   });
 
   // ═════════════════════════════════════════════════════════════════════
@@ -205,22 +198,19 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.superAdmin.email, SUPER_ADMIN_URL, context);
 
     await page.goto(`${SUPER_ADMIN_URL}/dashboard`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     // Verify Platform Command Center
-    await expect(page.getByText('Global Operations')).toBeVisible();
+    await expect(page.getByText('Global Operations')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Active Tenants')).toBeVisible();
 
     // Navigate to School Network
     await page.goto(`${SUPER_ADMIN_URL}/dashboard/schools`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    await expect(page.getByRole('heading', { name: 'School Network' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'School Network' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByPlaceholder('Search tenants...')).toBeVisible();
 
     // Navigate to Data Governance
     await page.goto(`${SUPER_ADMIN_URL}/dashboard/governance`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    await expect(page.getByRole('heading', { name: 'Enterprise Data Governance' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Enterprise Data Governance' })).toBeVisible({ timeout: 15000 });
   });
 
   // ═════════════════════════════════════════════════════════════════════
@@ -231,7 +221,6 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.teacher.email, TEACHER_PORTAL_URL, context);
 
     await page.goto(`${TEACHER_PORTAL_URL}/portal`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     // Verify Teacher Dashboard
     await expect(page.getByRole('heading', { name: /Welcome/i })).toBeVisible({ timeout: 15000 });
@@ -239,9 +228,8 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Navigate to Daily Attendance Matrix
     await page.goto(`${TEACHER_PORTAL_URL}/portal/attendance`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
-    await expect(page.getByText('Daily Roll Call & Attendance')).toBeVisible();
+    await expect(page.getByText('Daily Roll Call & Attendance')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Submit Roll Call')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mark All Present' })).toBeVisible();
 
@@ -259,7 +247,6 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
     await createAuthenticatedSession(E2E_USERS.student.email, STUDENT_PORTAL_URL, context);
 
     await page.goto(`${STUDENT_PORTAL_URL}/dashboard`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
     // Verify Dashboard Cards
     await expect(page.getByRole('main').getByText('Attendance')).toBeVisible({ timeout: 15000 });
@@ -267,13 +254,11 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // Verify Timetable Page
     await page.goto(`${STUDENT_PORTAL_URL}/timetable`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
     await expect(page.getByRole('heading', { name: 'My Timetable' })).toBeVisible({ timeout: 15000 });
 
     // Verify Notice Board Page
     await page.goto(`${STUDENT_PORTAL_URL}/notices`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    await expect(page.getByRole('heading', { name: 'Notice Board' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Notice Board' })).toBeVisible({ timeout: 15000 });
   });
 
   // ═════════════════════════════════════════════════════════════════════
@@ -317,9 +302,8 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
   test('Payment Portal checkout & SaaS landing registration modal', async ({ page, context }) => {
     // 7A: SaaS Frontend Landing & Onboarding Modal
     await page.goto(SAAS_FRONTEND_URL, { timeout: 60000 });
-    await page.waitForTimeout(2000);
 
-    await expect(page.getByText('Enterprise-Grade Education Platform')).toBeVisible();
+    await expect(page.getByText('Enterprise-Grade Education Platform')).toBeVisible({ timeout: 15000 });
     const requestAccessBtn = page.getByRole('button', { name: /Request Access/i });
     await expect(requestAccessBtn).toBeVisible();
     await requestAccessBtn.click();
@@ -330,9 +314,8 @@ test.describe('School ERP UI/UX Refinement — Seven-Portal Standardization', ()
 
     // 7B: Payment Portal Checkout
     await page.goto(`${PAYMENT_PORTAL_URL}/checkout`, { timeout: 60000 });
-    await page.waitForTimeout(2000);
     // Unauthenticated checkout redirects to login
-    expect(page.url()).toContain('/login');
-    await expect(page.getByRole('button', { name: /Verify & Continue/i })).toBeVisible();
+    await page.waitForURL(/\/login/, { timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Verify & Continue/i })).toBeVisible({ timeout: 15000 });
   });
 });

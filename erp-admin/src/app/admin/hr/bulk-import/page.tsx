@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type PreviewRow = {
@@ -114,7 +114,7 @@ export default function BulkSalaryImportPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
         title="Bulk Salary Import"
-        description="4-step workflow: download template, upload CSV/XLSX, review validation, and commit pending assignments"
+        subtitle="4-step workflow: download template, upload CSV/XLSX, review validation, and commit pending assignments"
       />
       <PayrollSubNav governance={governance} />
 
@@ -227,7 +227,7 @@ export default function BulkSalaryImportPage() {
             {history.map((h) => (
               <tr key={h.id}>
                 <td className="px-4 py-2">{h.fileName}</td>
-                <td className="px-4 py-2"><StatusBadge status={h.status} /></td>
+                <td className="px-4 py-2"><StatusBadge status={h.status} color={payrollStatusColor(h.status)} /></td>
                 <td className="px-4 py-2 text-right font-mono">{h.validRows} / {h.totalRows}</td>
                 <td className="px-4 py-2 text-xs text-slate-500">{h.createdAt.slice(0, 10)}</td>
               </tr>

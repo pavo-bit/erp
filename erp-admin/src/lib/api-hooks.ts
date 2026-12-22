@@ -48,7 +48,7 @@ const fetcher = async (url: string) => {
   return data.data ?? data;
 };
 
-export async function apiCall(url: string, method: "GET" | "POST" | "PUT" | "DELETE" = "POST", body?: unknown) {
+export async function apiCall(url: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "POST", body?: unknown) {
   const opts: RequestInit = {
     method,
     credentials: "include",

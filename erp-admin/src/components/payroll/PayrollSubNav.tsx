@@ -35,6 +35,23 @@ export function formatInr(value: number | string | null | undefined): string {
   );
 }
 
+export function payrollStatusColor(status: string): string {
+  const s = status.toUpperCase();
+  if (s.includes("ACTIVE") || s.includes("APPROVED") || s === "PAID" || s === "PRESENT" || s === "COMMITTED" || s === "VERIFIED") {
+    return "#16a34a";
+  }
+  if (s.includes("REJECT") || s === "ABSENT" || s === "FAILED" || s === "CANCELLED") {
+    return "#dc2626";
+  }
+  if (s.includes("PENDING") || s === "DRAFT" || s === "HALF_DAY" || s === "VALIDATED") {
+    return "#d97706";
+  }
+  if (s === "LOCKED" || s === "PAID_LEAVE") {
+    return "#2563eb";
+  }
+  return "#64748b";
+}
+
 export function assignmentDisplayStatus(status: string, effectiveFrom?: string | null): string {
   if (status === "APPROVED" && effectiveFrom) {
     const todayKey = new Date().toISOString().slice(0, 10);

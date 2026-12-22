@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type Employee = { id: string; name: string; role: string };
@@ -124,7 +124,7 @@ export default function LeaveManagementPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
         title="Leave Management"
-        description="Allocate annual leave balances, submit leave requests, and process approvals"
+        subtitle="Allocate annual leave balances, submit leave requests, and process approvals"
       />
       <PayrollSubNav governance={governance} />
 
@@ -201,7 +201,7 @@ export default function LeaveManagementPage() {
                 <td className="px-4 py-2 text-xs">{l.leaveType} ({l.isPaid ? "Paid" : "Unpaid"})</td>
                 <td className="px-4 py-2 text-xs">{l.startDate.slice(0, 10)} → {l.endDate.slice(0, 10)}</td>
                 <td className="px-4 py-2 text-right font-mono">{l.days}</td>
-                <td className="px-4 py-2"><StatusBadge status={l.status} /></td>
+                <td className="px-4 py-2"><StatusBadge status={l.status} color={payrollStatusColor(l.status)} /></td>
                 <td className="px-4 py-2 text-right space-x-2">
                   {l.status === "PENDING" && (
                     <>

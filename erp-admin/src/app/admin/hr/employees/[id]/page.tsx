@@ -10,6 +10,7 @@ import {
   PayrollSubNav,
   assignmentDisplayStatus,
   formatInr,
+  payrollStatusColor,
 } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
@@ -199,7 +200,7 @@ export default function EmployeeProfilePage() {
       </div>
       <PageHeader
         title={employee ? employee.name : "Employee Profile"}
-        description={employee ? `${employee.role} • ${employee.employeeId || employee.email}` : "Loading employee profile..."}
+        subtitle={employee ? `${employee.role} • ${employee.employeeId || employee.email}` : "Loading employee profile..."}
       />
       <PayrollSubNav governance={governance} />
 
@@ -261,7 +262,10 @@ export default function EmployeeProfilePage() {
                   <span className="font-semibold text-slate-900">Version {a.version ?? 1}</span>
                   <span className="text-xs text-slate-500 ml-2">Effective {a.effectiveFrom.slice(0, 10)}</span>
                 </div>
-                <StatusBadge status={assignmentDisplayStatus(a.status, a.effectiveFrom)} />
+                <StatusBadge
+                  status={assignmentDisplayStatus(a.status, a.effectiveFrom)}
+                  color={payrollStatusColor(a.status)}
+                />
               </div>
               <p className="text-sm mt-2">Basic Pay: <strong className="font-mono">{formatInr(a.basicPay)}</strong></p>
               {a.changeReason && <p className="text-xs text-slate-500 mt-1">Reason: {a.changeReason}</p>}
@@ -290,7 +294,7 @@ export default function EmployeeProfilePage() {
                 <p><span className="text-slate-500">Bank:</span> {bank.bankName || "—"}</p>
                 <p><span className="text-slate-500">Account:</span> <span className="font-mono">{bank.accountNumberMasked}</span></p>
                 <p><span className="text-slate-500">IFSC:</span> <span className="font-mono">{bank.ifscCode}</span></p>
-                <p><span className="text-slate-500">Status:</span> <StatusBadge status={bank.status} /></p>
+                <p><span className="text-slate-500">Status:</span> <StatusBadge status={bank.status} color={payrollStatusColor(bank.status)} /></p>
                 {bank.rejectionReason && <p className="text-xs text-rose-700">Rejection reason: {bank.rejectionReason}</p>}
               </>
             ) : (
@@ -332,7 +336,7 @@ export default function EmployeeProfilePage() {
               {attendance.map((row) => (
                 <tr key={row.id}>
                   <td className="px-4 py-2">{row.date.slice(0, 10)}</td>
-                  <td className="px-4 py-2"><StatusBadge status={row.status} /></td>
+                  <td className="px-4 py-2"><StatusBadge status={row.status} color={payrollStatusColor(row.status)} /></td>
                   <td className="px-4 py-2 text-right font-mono">{row.units}</td>
                   <td className="px-4 py-2 text-xs text-slate-500">{row.remarks || "—"}</td>
                 </tr>
@@ -373,7 +377,7 @@ export default function EmployeeProfilePage() {
                     <td className="px-4 py-2">{l.leaveType}</td>
                     <td className="px-4 py-2 text-xs">{l.startDate.slice(0, 10)} → {l.endDate.slice(0, 10)}</td>
                     <td className="px-4 py-2 text-right font-mono">{l.days}</td>
-                    <td className="px-4 py-2"><StatusBadge status={l.status} /></td>
+                    <td className="px-4 py-2"><StatusBadge status={l.status} color={payrollStatusColor(l.status)} /></td>
                   </tr>
                 ))}
                 {leaves.length === 0 && (
@@ -401,7 +405,7 @@ export default function EmployeeProfilePage() {
               {payslips.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-2">{p.year}-{String(p.month).padStart(2, "0")}</td>
-                  <td className="px-4 py-2"><StatusBadge status={p.runStatus} /></td>
+                  <td className="px-4 py-2"><StatusBadge status={p.runStatus} color={payrollStatusColor(p.runStatus)} /></td>
                   <td className="px-4 py-2 text-right font-mono">{formatInr(p.grossEarnings)}</td>
                   <td className="px-4 py-2 text-right font-mono font-semibold">{formatInr(p.netPay)}</td>
                   <td className="px-4 py-2 text-right">

@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { PageHeader, StatCard, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav, formatInr } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, formatInr, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type Employee = { id: string; name: string; role: string; employeeId?: string };
@@ -70,7 +70,7 @@ export default function PayrollOverviewPage() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader
         title="HR & Payroll Overview"
-        description="School-wide employee compensation, attendance, leaves, maker-checker approvals, and disbursements"
+        subtitle="School-wide employee compensation, attendance, leaves, maker-checker approvals, and disbursements"
       />
       <PayrollSubNav governance={governance} />
 
@@ -196,7 +196,7 @@ export default function PayrollOverviewPage() {
                     {monthLabel(run.month)} {run.year}
                   </td>
                   <td className="px-4 py-2.5">
-                    <StatusBadge status={run.status} />
+                    <StatusBadge status={run.status} color={payrollStatusColor(run.status)} />
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono">{formatInr(run.totalGross)}</td>
                   <td className="px-4 py-2.5 text-right font-mono font-semibold">{formatInr(run.totalNet)}</td>

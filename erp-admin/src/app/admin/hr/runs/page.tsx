@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav, formatInr } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, formatInr, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type Run = {
@@ -140,7 +140,7 @@ export default function PayrollRunsPage() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader
         title="Payroll Runs"
-        description="Generate monthly payroll drafts, enforce maker-checker approvals, lock snapshots, and post ledger disbursements"
+        subtitle="Generate monthly payroll drafts, enforce maker-checker approvals, lock snapshots, and post ledger disbursements"
       />
       <PayrollSubNav governance={governance} />
 
@@ -197,7 +197,7 @@ export default function PayrollRunsPage() {
                     {r.year}-{String(r.month).padStart(2, "0")}
                   </button>
                 </td>
-                <td className="px-4 py-2.5"><StatusBadge status={r.status} /></td>
+                <td className="px-4 py-2.5"><StatusBadge status={r.status} color={payrollStatusColor(r.status)} /></td>
                 <td className="px-4 py-2.5 text-right font-mono">{formatInr(r.totalGross)}</td>
                 <td className="px-4 py-2.5 text-right font-mono">{formatInr(r.totalDeductions)}</td>
                 <td className="px-4 py-2.5 text-right font-mono font-semibold">{formatInr(r.totalNet)}</td>

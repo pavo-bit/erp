@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav, formatInr } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, formatInr, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
 type Run = {
@@ -58,7 +58,7 @@ export default function PayslipsAndExportsPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
         title="Payslips & Bank Exports"
-        description="Download deterministic PDF payslips and generate finance-verified bank-transfer CSV files"
+        subtitle="Download deterministic PDF payslips and generate finance-verified bank-transfer CSV files"
       />
       <PayrollSubNav governance={governance} />
 
@@ -82,7 +82,7 @@ export default function PayslipsAndExportsPage() {
               {myPayslips.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-2">{p.year}-{String(p.month).padStart(2, "0")}</td>
-                  <td className="px-4 py-2"><StatusBadge status={p.runStatus} /></td>
+                  <td className="px-4 py-2"><StatusBadge status={p.runStatus} color={payrollStatusColor(p.runStatus)} /></td>
                   <td className="px-4 py-2 text-right font-mono">{formatInr(p.netPay)}</td>
                   <td className="px-4 py-2 text-right">
                     <a

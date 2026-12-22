@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/DashboardLayout";
-import { GovernanceState, PayrollSubNav, formatInr } from "@/components/payroll/PayrollSubNav";
+import { GovernanceState, PayrollSubNav, formatInr, payrollStatusColor } from "@/components/payroll/PayrollSubNav";
 import { useAuth } from "@/lib/auth-context";
 import { apiCall } from "@/lib/api-hooks";
 
@@ -144,7 +144,7 @@ export default function ApprovalInboxPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
         title="Payroll Approval Inbox"
-        description="Maker-checker queue for salary revisions, encrypted bank details, draft payroll runs, and governance"
+        subtitle="Maker-checker queue for salary revisions, encrypted bank details, draft payroll runs, and governance"
       />
       <PayrollSubNav governance={governance} />
 
@@ -290,7 +290,7 @@ export default function ApprovalInboxPage() {
                 return (
                   <tr key={r.id}>
                     <td className="px-4 py-2 font-medium">{r.year}-{String(r.month).padStart(2, "0")}</td>
-                    <td className="px-4 py-2"><StatusBadge status={r.status} /></td>
+                    <td className="px-4 py-2"><StatusBadge status={r.status} color={payrollStatusColor(r.status)} /></td>
                     <td className="px-4 py-2 text-right font-mono">{formatInr(r.totalNet)}</td>
                     <td className="px-4 py-2 text-right">
                       {isSelf ? (

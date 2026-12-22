@@ -694,7 +694,7 @@ export function StatCard({
   trend,
   color = "#FF6B00",
 }: {
-  icon: string;
+  icon: React.ReactNode;
   label?: string;
   title?: string;
   value: string;

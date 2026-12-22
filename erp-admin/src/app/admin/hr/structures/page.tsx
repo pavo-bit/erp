@@ -155,7 +155,7 @@ export default function SalaryStructuresPage() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader
         title="Salary Structures & Catalogue"
-        description="Configure school-wide salary components and submit maker-checker salary assignments"
+        subtitle="Configure school-wide salary components and submit maker-checker salary assignments"
       />
       <PayrollSubNav governance={governance} />
 

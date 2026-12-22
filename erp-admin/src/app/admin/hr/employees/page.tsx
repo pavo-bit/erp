@@ -9,6 +9,7 @@ import {
   PayrollSubNav,
   assignmentDisplayStatus,
   formatInr,
+  payrollStatusColor,
 } from "@/components/payroll/PayrollSubNav";
 import { apiCall } from "@/lib/api-hooks";
 
@@ -103,7 +104,7 @@ export default function EmployeeDirectoryPage() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader
         title="Employee Directory"
-        description="Search eligible school employees and inspect salary, bank, attendance, leave, and payslip profiles"
+        subtitle="Search eligible school employees and inspect salary, bank, attendance, leave, and payslip profiles"
       />
       <PayrollSubNav governance={governance} />
 
@@ -165,7 +166,10 @@ export default function EmployeeDirectoryPage() {
                     </td>
                     <td className="px-4 py-2.5">
                       {assign ? (
-                        <StatusBadge status={assignmentDisplayStatus(assign.status, assign.effectiveFrom)} />
+                        <StatusBadge
+                          status={assignmentDisplayStatus(assign.status, assign.effectiveFrom)}
+                          color={payrollStatusColor(assign.status)}
+                        />
                       ) : (
                         <span className="text-xs text-slate-400">Unassigned</span>
                       )}
@@ -174,7 +178,7 @@ export default function EmployeeDirectoryPage() {
                       {bank ? (
                         <div className="flex items-center gap-2">
                           <span className="font-mono">{bank.accountNumberMasked}</span>
-                          <StatusBadge status={bank.status} />
+                          <StatusBadge status={bank.status} color={payrollStatusColor(bank.status)} />
                         </div>
                       ) : (
                         <span className="text-slate-400">Not configured</span>
