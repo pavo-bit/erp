@@ -2,8 +2,10 @@ import prisma, { runWithTenantDatabaseTransaction } from "../src/lib/prisma";
 import { encryptBankAccountNumber } from "../src/lib/bank-crypto";
 
 /**
- * Idempotent backfill script: encrypts any legacy plaintext `accountNumber` rows
- * in `employee_bank_accounts` into `accountNumberEncrypted`, `accountLast4`, and `encryptionKeyVersion`.
+ * PRE-DROP ONLY: Idempotent backfill script that must be executed BEFORE migration
+ * `20261125190000_drop_plaintext_bank_account_number` drops `employee_bank_accounts.accountNumber`.
+ * Encrypts any legacy plaintext `accountNumber` rows into `accountNumberEncrypted`,
+ * `accountLast4`, and `encryptionKeyVersion`. Once `20261125190000` is applied, this script is a no-op.
  */
 async function main() {
   const schools = await prisma.school.findMany({ select: { id: true } });

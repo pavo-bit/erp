@@ -29,6 +29,12 @@ jobs:
         working-directory: ./ssvm-backend
         run: npm ci
 
+      - name: Verify Bank Encryption Pre-Migration
+        working-directory: ./ssvm-backend
+        run: node scripts/db/verify-bank-encryption.js
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
       - name: Deploy Prisma Migrations
         working-directory: ./ssvm-backend
         run: npx prisma migrate deploy
