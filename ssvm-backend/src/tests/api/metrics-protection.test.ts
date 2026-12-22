@@ -20,9 +20,11 @@ describe("Block M2 — /metrics Access Protection Suite", { timeout: 30000 }, ()
   const testToken = "test-secret-metrics-token-xyz-123";
   let originalMetricsToken: string | undefined;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     originalMetricsToken = process.env.METRICS_TOKEN;
     process.env.METRICS_TOKEN = testToken;
+    // Ensure lazy createTestApp() initializes under test env before shuffled nested describes mutate NODE_ENV.
+    await request(app).get("/metrics");
   });
 
   afterAll(() => {
