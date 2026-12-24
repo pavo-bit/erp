@@ -421,6 +421,26 @@ export class PlatformSettingsService {
     return this.loadEffectiveFromDatabase();
   }
 
+  static async getPublicPresentation() {
+    const snapshot = await this.getEffectiveSettings();
+    const map = new Map(snapshot.settings.map((s) => [s.key, s.value]));
+    return {
+      version: snapshot.version,
+      displayName: String(map.get("platform.branding.displayName") ?? "SSVM ERP"),
+      primaryColor: String(map.get("platform.branding.primaryColor") ?? "#154C3A"),
+      secondaryColor: String(map.get("platform.branding.secondaryColor") ?? "#806144"),
+      logoUrl: String(map.get("platform.branding.logoUrl") ?? ""),
+      loginSubtitle: String(
+        map.get("platform.branding.loginSubtitle") ?? "Unified Institutional Governance & Operations"
+      ),
+      maintenanceBannerEnabled: Boolean(map.get("platform.features.maintenanceBannerEnabled") ?? false),
+      maintenanceBannerMessage: String(map.get("platform.features.maintenanceBannerMessage") ?? ""),
+      selfServiceOnboardingEnabled: Boolean(
+        map.get("platform.features.selfServiceOnboardingEnabled") ?? true
+      ),
+    };
+  }
+
   static async updateSettings(params: {
     updates: Record<string, unknown>;
     expectedVersion: number;
@@ -479,99 +499,111 @@ export class PlatformSettingsService {
     const reasonText = params.reason?.trim() || "Super Admin platform settings update";
     const changedPairs: Array<{ key: string; oldValue: string | null; newValue: string }> = [];
 
-    await prisma.$transaction(async (tx) => {
-      // Ensure version sentinel exists when version === 1, otherwise enforce atomic optimistic concurrency.
-      const existingVersion = await tx.appConfiguration.findUnique({
-        where: { key: PLATFORM_SETTINGS_VERSION_KEY },
-      });
-
-      if (!existingVersion) {
-        if (params.expectedVersion !== 1) {
-          throw new PlatformSettingsError(
-            "Configuration version conflict — reload settings and retry",
-            409,
-            "VERSION_CONFLICT"
-          );
-        }
-        await tx.appConfiguration.create({
-          data: {
-            key: PLATFORM_SETTINGS_VERSION_KEY,
-            value: "2",
-            type: "NUMBER",
-            description: "Monotonic global platform settings version",
-            isSecret: false,
-            version: 2,
-            updatedBy: params.actorId,
-          },
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Ensure version sentinel exists when version === 1, otherwise enforce atomic optimistic concurrency.
+        const existingVersion = await tx.appConfiguration.findUnique({
+          where: { key: PLATFORM_SETTINGS_VERSION_KEY },
         });
-      } else {
-        const bump = await tx.appConfiguration.updateMany({
-          where: {
-            key: PLATFORM_SETTINGS_VERSION_KEY,
-            version: params.expectedVersion,
-          },
-          data: {
-            value: String(params.expectedVersion + 1),
-            version: { increment: 1 },
-            updatedBy: params.actorId,
-          },
-        });
-        if (bump.count === 0) {
-          throw new PlatformSettingsError(
-            "Configuration version conflict — reload settings and retry",
-            409,
-            "VERSION_CONFLICT"
-          );
+
+        if (!existingVersion) {
+          if (params.expectedVersion !== 1) {
+            throw new PlatformSettingsError(
+              "Configuration version conflict — reload settings and retry",
+              409,
+              "VERSION_CONFLICT"
+            );
+          }
+          await tx.appConfiguration.create({
+            data: {
+              key: PLATFORM_SETTINGS_VERSION_KEY,
+              value: "2",
+              type: "NUMBER",
+              description: "Monotonic global platform settings version",
+              isSecret: false,
+              version: 2,
+              updatedBy: params.actorId,
+            },
+          });
+        } else {
+          const bump = await tx.appConfiguration.updateMany({
+            where: {
+              key: PLATFORM_SETTINGS_VERSION_KEY,
+              version: params.expectedVersion,
+            },
+            data: {
+              value: String(params.expectedVersion + 1),
+              version: { increment: 1 },
+              updatedBy: params.actorId,
+            },
+          });
+          if (bump.count === 0) {
+            throw new PlatformSettingsError(
+              "Configuration version conflict — reload settings and retry",
+              409,
+              "VERSION_CONFLICT"
+            );
+          }
         }
-      }
 
-      for (const [key, { def, parsed }] of validated.entries()) {
-        const serialized = serializeValue(parsed);
-        const current = await tx.appConfiguration.findUnique({ where: { key } });
-        const previousSerialized = current ? current.value : serializeValue(def.defaultValue);
+        for (const [key, { def, parsed }] of validated.entries()) {
+          const serialized = serializeValue(parsed);
+          const current = await tx.appConfiguration.findUnique({ where: { key } });
+          const previousSerialized = current ? current.value : serializeValue(def.defaultValue);
 
-        if (current && current.value === serialized) {
-          continue;
-        }
+          if (current && current.value === serialized) {
+            continue;
+          }
 
-        const upserted = await tx.appConfiguration.upsert({
-          where: { key },
-          update: {
-            value: serialized,
-            type: def.type,
-            description: def.description,
-            isSecret: false,
-            version: { increment: 1 },
-            updatedBy: params.actorId,
-          },
-          create: {
+          const upserted = await tx.appConfiguration.upsert({
+            where: { key },
+            update: {
+              value: serialized,
+              type: def.type,
+              description: def.description,
+              isSecret: false,
+              version: { increment: 1 },
+              updatedBy: params.actorId,
+            },
+            create: {
+              key,
+              value: serialized,
+              type: def.type,
+              description: def.description,
+              isSecret: false,
+              version: 1,
+              updatedBy: params.actorId,
+            },
+          });
+
+          await tx.configHistory.create({
+            data: {
+              configurationId: upserted.id,
+              oldValue: current ? current.value : previousSerialized,
+              newValue: serialized,
+              changedBy: params.actorId,
+              reason: reasonText,
+            },
+          });
+
+          changedPairs.push({
             key,
-            value: serialized,
-            type: def.type,
-            description: def.description,
-            isSecret: false,
-            version: 1,
-            updatedBy: params.actorId,
-          },
-        });
-
-        await tx.configHistory.create({
-          data: {
-            configurationId: upserted.id,
-            oldValue: current ? current.value : previousSerialized,
+            oldValue: previousSerialized,
             newValue: serialized,
-            changedBy: params.actorId,
-            reason: reasonText,
-          },
-        });
-
-        changedPairs.push({
-          key,
-          oldValue: previousSerialized,
-          newValue: serialized,
-        });
+          });
+        }
+      });
+    } catch (err: unknown) {
+      const prismaErr = err as { code?: string };
+      if (prismaErr?.code === "P2002") {
+        throw new PlatformSettingsError(
+          "Configuration version conflict — reload settings and retry",
+          409,
+          "VERSION_CONFLICT"
+        );
       }
-    });
+      throw err;
+    }
 
     // Post-commit cache invalidation (never executed if DB transaction failed)
     await invalidateCache(PLATFORM_SETTINGS_CACHE_KEY);

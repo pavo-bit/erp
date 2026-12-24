@@ -9,6 +9,12 @@ import logger from '../../lib/logger';
 import { getRedisClient, isRedisAvailable } from '../../lib/redis';
 import { Role } from '@prisma/client';
 import { CampusOperationsMetaService } from '../../services/campus-operations-meta.service';
+import {
+  allocateTransportCapacitySafe,
+  cancelTransportAllocation,
+  getStudentTransportHistory,
+  listFacilityQueue,
+} from '../../services/facility-allocation.service';
 
 const router = Router();
 
@@ -2083,6 +2089,82 @@ router.get('/fleet/overview', adminGuard, async (req: AuthRequest, res: Response
   } catch (err: any) {
     logger.error({ err }, 'Fleet overview error');
     res.status(500).json({ success: false, error: 'Internal server error' });
+  }
+});
+
+// Phase 5: Transport FacilityRequest Queue & Capacity-Safe Atomic Allocations
+router.get('/requests', authenticate, requireModule('TRANSPORT'), requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.query.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const queue = await listFacilityQueue(schoolId, 'TRANSPORT', status);
+    res.json({ success: true, data: queue });
+  } catch (err) {
+    logger.error({ err }, 'List transport requests error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.post('/allocations/safe', authenticate, requireModule('TRANSPORT'), requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.body.schoolId as string) : req.user!.schoolId!;
+    const { studentId, stopId, requestId, monthCycle } = req.body;
+    if (!schoolId || !studentId || !stopId) {
+      res.status(400).json({ success: false, error: 'schoolId, studentId, and stopId are required' });
+      return;
+    }
+    const allocation = await allocateTransportCapacitySafe({
+      schoolId,
+      studentId: String(studentId),
+      stopId: String(stopId),
+      requestId: requestId ? String(requestId) : undefined,
+      monthCycle: monthCycle ? String(monthCycle) : undefined,
+      actorId: req.user!.id,
+    });
+    res.status(201).json({ success: true, data: allocation });
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; code?: string; message?: string };
+    if (errObj.status && errObj.status >= 400 && errObj.status < 500) {
+      res.status(errObj.status).json({ success: false, error: errObj.message, code: errObj.code });
+      return;
+    }
+    logger.error({ err }, 'Safe transport allocation error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.post('/allocations/:id/cancel', authenticate, requireModule('TRANSPORT'), requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.body.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const updated = await cancelTransportAllocation({
+      schoolId,
+      allocationId: String(req.params.id),
+      requestId: req.body.requestId ? String(req.body.requestId) : undefined,
+      actorId: req.user!.id,
+    });
+    res.json({ success: true, data: updated });
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; message?: string };
+    if (errObj.status && errObj.status >= 400 && errObj.status < 500) {
+      res.status(errObj.status).json({ success: false, error: errObj.message });
+      return;
+    }
+    logger.error({ err }, 'Cancel transport allocation error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.get('/students/:studentId/history', authenticate, requireModule('TRANSPORT'), requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.query.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const history = await getStudentTransportHistory(schoolId, String(req.params.studentId));
+    res.json({ success: true, data: history });
+  } catch (err) {
+    logger.error({ err }, 'Student transport history error');
+    res.status(500).json({ success: false, error: 'Server error' });
   }
 });
 

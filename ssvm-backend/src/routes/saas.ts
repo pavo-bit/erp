@@ -1,6 +1,6 @@
 import prisma, { runWithTenantDatabaseTransaction } from '../lib/prisma';
 import crypto from "crypto";
-import { Router } from "express";
+import { NextFunction, Response, Router } from "express";
 
 import { authenticate, AuthRequest, hashPassword, requireDirectRole, requireRole } from "../middleware/auth";
 import { createAuditLog } from "../lib/audit";
@@ -8,11 +8,28 @@ import { saasRequestLimiter } from "../middleware/rateLimiter";
 import { verifyTurnstile, spamQualityValidation, PublicFormRequest } from "../middleware/turnstile";
 import { seedDefaultChartOfAccounts } from "../lib/chartOfAccounts";
 import { ModuleRegistryService } from "../services/module-registry.service";
+import { PlatformSettingsService } from "../services/platform-settings.service";
 
 const router = Router();
 
+async function requireSelfServiceOnboardingEnabled(_req: PublicFormRequest, res: Response, next: NextFunction) {
+  try {
+    const presentation = await PlatformSettingsService.getPublicPresentation();
+    if (!presentation.selfServiceOnboardingEnabled) {
+      return res.status(503).json({
+        success: false,
+        error: "Self-service institutional onboarding is currently disabled.",
+        code: "ONBOARDING_DISABLED",
+      });
+    }
+    next();
+  } catch {
+    next();
+  }
+}
+
 // 1. Submit a new SaaS Registration Request (Public)
-router.post("/request", saasRequestLimiter, verifyTurnstile, spamQualityValidation, async (req: PublicFormRequest, res) => {
+router.post("/request", saasRequestLimiter, requireSelfServiceOnboardingEnabled, verifyTurnstile, spamQualityValidation, async (req: PublicFormRequest, res) => {
   try {
     if (req.spamSuspected) {
       return res.status(201).json({ success: true, message: "Request submitted successfully" });

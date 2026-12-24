@@ -6,10 +6,13 @@ import path from "path";
 dotenv.config({ path: path.resolve(__dirname, "../../../.env.test") });
 
 export function getBaseTestUrl(): string {
-  return (
-    process.env.DATABASE_URL_TEST ||
-    "postgresql://ssvm_app:app_pw@127.0.0.1:5433/ssvm_test?schema=public"
-  );
+  if (process.env.DATABASE_URL_TEST) {
+    return process.env.DATABASE_URL_TEST;
+  }
+  if (process.env.CI === "true") {
+    throw new Error("DATABASE_URL_TEST must be explicitly configured in CI (never fall back to port 5433).");
+  }
+  return "postgresql://ssvm_app:app_pw@127.0.0.1:5433/ssvm_test?schema=public";
 }
 
 export function getWorkerDatabaseName(workerId: string): string {
@@ -31,18 +34,22 @@ export function getWorkerFixtureDatabaseUrl(workerId: string): string {
 }
 
 export function getWorkerAuthDatabaseUrl(workerId: string): string {
-  const authUrl =
-    process.env.DATABASE_URL_AUTH ||
-    "postgresql://ssvm_auth:authpassword@127.0.0.1:5433/ssvm_test?schema=public";
+  const authUrl = process.env.DATABASE_URL_AUTH || (
+    process.env.CI === "true"
+      ? (() => { throw new Error("DATABASE_URL_AUTH must be explicitly configured in CI."); })()
+      : "postgresql://ssvm_auth:authpassword@127.0.0.1:5433/ssvm_test?schema=public"
+  );
   const parsed = new URL(authUrl);
   parsed.pathname = `/${getWorkerDatabaseName(workerId)}`;
   return parsed.toString();
 }
 
 export function getWorkerTrustedDatabaseUrl(workerId: string): string {
-  const trustedUrl =
-    process.env.DATABASE_URL_TRUSTED ||
-    "postgresql://ssvm_trusted:trustedpassword@127.0.0.1:5433/ssvm_test?schema=public";
+  const trustedUrl = process.env.DATABASE_URL_TRUSTED || (
+    process.env.CI === "true"
+      ? (() => { throw new Error("DATABASE_URL_TRUSTED must be explicitly configured in CI."); })()
+      : "postgresql://ssvm_trusted:trustedpassword@127.0.0.1:5433/ssvm_test?schema=public"
+  );
   const parsed = new URL(trustedUrl);
   parsed.pathname = `/${getWorkerDatabaseName(workerId)}`;
   return parsed.toString();

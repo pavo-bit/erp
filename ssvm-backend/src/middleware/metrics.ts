@@ -291,6 +291,7 @@ export const metricsMiddleware = (req: Request, res: Response, next: NextFunctio
     const schoolId = (req as { user?: { schoolId?: string } }).user?.schoolId;
     if (schoolId) {
       tenantRequestsTotal.labels(schoolId).inc();
+      recordSchoolTelemetry(schoolId, res.statusCode, durationSeconds * 1000);
     }
 
     activeConnectionsGauge.dec();
@@ -298,6 +299,57 @@ export const metricsMiddleware = (req: Request, res: Response, next: NextFunctio
 
   next();
 };
+
+interface SchoolTelemetryBucket {
+  requestVolume: number;
+  errorCount: number;
+  totalDurationMs: number;
+  lastObservedAt: string;
+}
+
+const schoolTelemetryMap = new Map<string, SchoolTelemetryBucket>();
+
+function recordSchoolTelemetry(schoolId: string, statusCode: number, durationMs: number): void {
+  const existing = schoolTelemetryMap.get(schoolId) || {
+    requestVolume: 0,
+    errorCount: 0,
+    totalDurationMs: 0,
+    lastObservedAt: new Date().toISOString(),
+  };
+  existing.requestVolume += 1;
+  if (statusCode >= 500) {
+    existing.errorCount += 1;
+  }
+  existing.totalDurationMs += durationMs;
+  existing.lastObservedAt = new Date().toISOString();
+  schoolTelemetryMap.set(schoolId, existing);
+}
+
+export function getSchoolTelemetry(schoolId: string): {
+  requestVolume: number | null;
+  errorRate: number | null;
+  avgLatencyMs: number | null;
+  lastObservedAt: string | null;
+  telemetryStatus: "LIVE" | "UNAVAILABLE";
+} {
+  const bucket = schoolTelemetryMap.get(schoolId);
+  if (!bucket || bucket.requestVolume === 0) {
+    return {
+      requestVolume: null,
+      errorRate: null,
+      avgLatencyMs: null,
+      lastObservedAt: null,
+      telemetryStatus: "UNAVAILABLE",
+    };
+  }
+  return {
+    requestVolume: bucket.requestVolume,
+    errorRate: Math.round((bucket.errorCount / bucket.requestVolume) * 10000) / 100,
+    avgLatencyMs: Math.round((bucket.totalDurationMs / bucket.requestVolume) * 100) / 100,
+    lastObservedAt: bucket.lastObservedAt,
+    telemetryStatus: "LIVE",
+  };
+}
 
 export function isLoopbackAddress(ip: string): boolean {
   if (!ip) return false;

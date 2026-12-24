@@ -1,11 +1,11 @@
 {
   "schema": "ssvm-backend/prisma/schema.prisma",
   "generatedBy": "ssvm-backend/scripts/generate-tenant-classification.cjs",
-  "modelCount": 236,
-  "directCount": 155,
+  "modelCount": 240,
+  "directCount": 159,
   "indirectCount": 50,
   "globalCount": 31,
-  "tenantModelsWithMigrations": 205,
+  "tenantModelsWithMigrations": 209,
   "tenantModelsMissingMigrations": 0,
   "verification": "UNVERIFIED",
   "score": 0,
@@ -3195,6 +3195,30 @@
       "score": 0
     },
     {
+      "model": "GuardianMatchReview",
+      "table": "guardian_match_reviews",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
       "model": "HelpdeskTicket",
       "table": "helpdesk_tickets",
       "migrationCoverage": "PRESENT",
@@ -5661,6 +5685,96 @@
       "score": 0
     },
     {
+      "model": "PromotionBatch",
+      "table": "promotion_batches",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        },
+        {
+          "relation": "decisions",
+          "relatedModel": "PromotionDecision",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "PromotionDecision",
+      "table": "promotion_decisions",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        },
+        {
+          "relation": "batch",
+          "relatedModel": "PromotionBatch",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "batchId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
+      "model": "PromotionPolicy",
+      "table": "promotion_policies",
+      "migrationCoverage": "PRESENT",
+      "classification": "direct",
+      "schoolIdField": "schoolId",
+      "schoolIdColumn": "schoolId",
+      "path": [],
+      "relations": [
+        {
+          "relation": "school",
+          "relatedModel": "School",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "schoolId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        }
+      ],
+      "verification": "UNVERIFIED",
+      "score": 0
+    },
+    {
       "model": "PurchaseOrder",
       "table": "purchase_orders",
       "migrationCoverage": "PRESENT",
@@ -7310,6 +7424,34 @@
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []
+        },
+        {
+          "relation": "promotionPolicies",
+          "relatedModel": "PromotionPolicy",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "promotionBatches",
+          "relatedModel": "PromotionBatch",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "promotionDecisions",
+          "relatedModel": "PromotionDecision",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
+        },
+        {
+          "relation": "guardianMatchReviews",
+          "relatedModel": "GuardianMatchReview",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
         }
       ],
       "verification": "UNVERIFIED",
@@ -7562,6 +7704,13 @@
           "cardinality": "many",
           "foreignKeyFields": [],
           "referencedFields": []
+        },
+        {
+          "relation": "sections",
+          "relatedModel": "Section",
+          "cardinality": "many",
+          "foreignKeyFields": [],
+          "referencedFields": []
         }
       ],
       "verification": "UNVERIFIED",
@@ -7666,6 +7815,17 @@
           "cardinality": "one",
           "foreignKeyFields": [
             "classId"
+          ],
+          "referencedFields": [
+            "id"
+          ]
+        },
+        {
+          "relation": "shift",
+          "relatedModel": "SchoolShift",
+          "cardinality": "one",
+          "foreignKeyFields": [
+            "shiftId"
           ],
           "referencedFields": [
             "id"

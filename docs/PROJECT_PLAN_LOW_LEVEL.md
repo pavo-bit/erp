@@ -293,3 +293,14 @@ Do not mark a task VERIFIED until its required evidence exists.
 - **B0–B7 Implemented:** Centralized employee eligibility (`employee-eligibility.ts`), assignment maker-checker (`20261125130000`), component wage classification & statutory history (`20261125140000`), Decimal half-up arithmetic, acceptance test matrix (`payroll-*.test.ts`), component catalogue & CSV/XLSX bulk import (`20261125150000`), PDF payslips & finance-only bank export (`20261125160000`), and unified staff attendance & leave (`20261125170000`).
 - **B9 Operational Completion Implemented:** 13 granular `PAYROLL_*`/`STAFF_*` capabilities with MFA + single-admin second-approver governance (`20261125180000`), AES-256-GCM bank account encryption & maker-checker approval (`20261125190000`), deterministic PDFKit payslips with Prometheus/SHFI failure telemetry, scheduled future salary activation (`maintenanceWorker.ts`), 10-screen `erp-admin/src/app/admin/hr/` UI, and Playwright E2E coverage.
 - **Compliance Gate:** Live PF/ESI/PT statutory deductions remain disabled by default until school finance/compliance approval is recorded.
+
+## 11. Work package ACA — Academic Lifecycle and Year-End Promotion
+
+- **Priority:** `P0` — **IMPLEMENTED AND LOCALLY VERIFIED**
+- **Attendance Policy:** Attendance recording, daily registers, and session-scoped summaries remain operational, but attendance percentage is informational only (`"No attendance data"` when no records exist, never `100%`) and never blocks promotion.
+- **Sessions, Classes, Sections & Shifts (`20261224200000_academic_lifecycle_and_shift_links`):**
+  - Atomic `AcademicSession` activation (`POST /api/v1/academic/sessions/:id/activate`), lifecycle status (`PLANNED`, `ACTIVE`, `CLOSED`), partial unique index `academic_sessions_one_current_per_school_idx`, and real API-backed ERP Admin `/admin/institution/sessions` & `/admin/institution/classes` pages.
+  - Strict school-ownership, shift applicability, and section capacity validation across all academic CRUD endpoints.
+- **Authoritative Academic-Year Promotion (`20261224210000_promotion_policy_and_batches`):**
+  - Versioned `PromotionPolicy`, persistent `PromotionBatch` (with `idempotencyKey`), and `PromotionDecision` models with PostgreSQL RLS.
+  - Published-exam-only evaluation (`isPublished: true`, `isArchived: false`), preview/execute endpoints (`/api/v1/academic/promote/preview`, `/api/v1/academic/promote/execute`, `/api/v1/academic/promote/batches`), authoritative `StudentEnrollment` transitions (`PROMOTED`, `RETAINED`, `GRADUATED`, `TRANSFERRED`, `WITHDRAWN`), strict boolean `force` override with mandatory reason, and ERP Admin `/admin/institution/promotion` workflow.

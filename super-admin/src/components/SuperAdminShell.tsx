@@ -49,10 +49,10 @@ export function isRouteActive(currentPath:string,item:SuperAdminNavItem):boolean
   return item.matchPrefix?currentPath===item.href||currentPath.startsWith(item.href+"/"):currentPath===item.href;
 }
 
-function Brand(){
+function Brand({ displayName, primaryColor }: { displayName?: string; primaryColor?: string }){
   return <Link href="/dashboard" className="flex items-center gap-3 px-5 py-5 no-underline">
-    <div className="sa-brand-mark flex h-10 w-10 items-center justify-center rounded-2xl"><Network className="h-[18px] w-[18px]"/></div>
-    <div className="min-w-0"><div className="sa-brand-name text-[14px] font-semibold tracking-[-.035em]">SSVM ERP</div><div className="sa-brand-subtitle mt-0.5 text-[8px] font-medium uppercase tracking-[.2em]">PLATFORM CONSOLE</div></div>
+    <div className="sa-brand-mark flex h-10 w-10 items-center justify-center rounded-2xl" style={primaryColor ? { backgroundColor: primaryColor } : undefined}><Network className="h-[18px] w-[18px]"/></div>
+    <div className="min-w-0"><div className="sa-brand-name text-[14px] font-semibold tracking-[-.035em]">{displayName || "SSVM ERP"}</div><div className="sa-brand-subtitle mt-0.5 text-[8px] font-medium uppercase tracking-[.2em]">PLATFORM CONSOLE</div></div>
   </Link>;
 }
 function Navigation({onNavigate}:{onNavigate?:()=>void}){
@@ -132,10 +132,28 @@ export function SuperAdminShell({children}:{children:React.ReactNode}){
   const currentItem=SUPER_ADMIN_NAV_GROUPS.flatMap(group=>group.items).find(item=>isRouteActive(pathname,item));
   const pageTitle=currentItem?.label||"Platform console";
   useEffect(()=>{const handleKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setMobileOpen(false);};window.addEventListener("keydown",handleKey);return()=>window.removeEventListener("keydown",handleKey);},[]);
+  const [presentation, setPresentation] = useState<{
+    displayName: string;
+    primaryColor: string;
+    maintenanceBannerEnabled: boolean;
+    maintenanceBannerMessage: string;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/platform/settings/public", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.success && json.data) {
+          setPresentation(json.data);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [pathname]);
   useEffect(()=>setMobileOpen(false),[pathname]);
   return <div className="sa-shell min-h-screen">
     <aside className="sa-sidebar fixed inset-y-0 left-0 z-40 hidden w-[250px] flex-col border-r lg:flex">
-      <Brand/><div className="sa-sidebar-divider mx-5 mb-3 h-px"/>
+      <Brand displayName={presentation?.displayName} primaryColor={presentation?.primaryColor}/><div className="sa-sidebar-divider mx-5 mb-3 h-px"/>
       <Navigation/>
       <div className="border-t border-[#e5e5e5] p-3">
         <div className="sa-profile-card flex items-center gap-3 rounded-2xl p-3">
@@ -159,7 +177,14 @@ export function SuperAdminShell({children}:{children:React.ReactNode}){
     </header>
 
     <main className="sa-workspace min-h-[calc(100vh-64px)] px-4 pb-10 pt-6 lg:ml-[250px] lg:px-8 lg:pt-8">
-      <div className="mx-auto max-w-[1560px]"><SuperAdminBreadcrumbs/><div key={pathname} className="sa-page-enter">{children}</div></div>
+      <div className="mx-auto max-w-[1560px]">
+        {presentation?.maintenanceBannerEnabled && (
+          <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-[12px] font-semibold text-amber-900">
+            {presentation.maintenanceBannerMessage || "Platform maintenance mode is active."}
+          </div>
+        )}
+        <SuperAdminBreadcrumbs/><div key={pathname} className="sa-page-enter">{children}</div>
+      </div>
     </main>
 
     <AnimatePresence>

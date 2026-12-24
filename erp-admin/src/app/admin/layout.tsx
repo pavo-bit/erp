@@ -120,6 +120,7 @@ const NAV_GROUPS: NavGroupDefinition[] = [
       { icon: "👨‍🏫", label: "Teachers & Staff", href: "/admin/teachers", moduleCode: "ACADEMICS" },
       { icon: "📥", label: "Import Staff", href: "/admin/teachers/import", moduleCode: "ACADEMICS" },
       { icon: "🏷️", label: "Classes & Sections", href: "/admin/institution/classes", moduleCode: "ACADEMICS" },
+      { icon: "🚀", label: "Academic Promotion", href: "/admin/institution/promotion", moduleCode: "ACADEMICS" },
       { icon: "📖", label: "Subjects & Curriculum", href: "/admin/institution/curriculum", moduleCode: "ACADEMICS" },
       { icon: "⏱️", label: "Timetable Management", href: "/admin/timetable", moduleCode: "ACADEMICS" },
     ],

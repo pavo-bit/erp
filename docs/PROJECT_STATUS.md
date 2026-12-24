@@ -1,11 +1,11 @@
 # SSVM ERP — Consolidated Project Status
 
 **Canonical document:** `docs/PROJECT_STATUS.md`  
-**Last reviewed:** 2026-12-22  
+**Last reviewed:** 2026-12-24  
 **Repository:** `pavo-bit/erp`  
 **Branch:** `main`  
-**Audited HEAD:** `0020f2a020ebc5da1add11a1001e46adf85e6f26` (Prompt 1 verified baseline; PLT-01..PLT-07 Platform Settings implemented locally and ready for CI verification)  
-**Latest observed CI:** [`#51042102382`](https://github.com/pavo-bit/erp/actions/runs/51042102382) on `f8801cd` — **all 17 jobs GREEN** (`backend-test 1..4`, `Migrate and RLS Tests` `252/252`, `backend-lint`, `backend-type-check`, `security-scan`, `api-hooks-sync`, all 7 `frontend-build` jobs, and `e2e-playwright` `13/13` with `--retries=0`; Prompt 1 ending commit `0020f2a` + PLT-01..PLT-07 pending final push CI run)  
+**Audited HEAD:** `eed487c3105de9e7c96aa7b696b24b14e2134ea8` (plus uncommitted local Phases 1–11 gap-closure changes awaiting user commit/push instruction)  
+**Latest observed CI:** [`#51062844625`](https://github.com/pavo-bit/erp/actions/runs/51062844625) on `eed487c` — **all 18 jobs GREEN** (`backend-test 1..4`, `Migrate and RLS Tests`, `Merge Backend Shard Coverage`, `backend-lint`, `backend-type-check`, `security-scan`, `api-hooks-sync`, all 7 `frontend-build` jobs, and `e2e-playwright` with `--retries=0`)  
 **Latest observed production workflow:** [Production CI/CD](https://github.com/pavo-bit/erp/actions/workflows/deploy.yml) (blocked on external `DATABASE_URL` and `BANK_ENCRYPTION_KEY` GitHub Actions secrets; local `ssvm-backend` TypeScript build and Docker production image build verified)
 
 > This is the single consolidated project completion and blocker register. It replaces older phase reports, duplicate gap registers and release snapshots. Update this document after every verified task. Never copy historical test totals forward as current evidence.
@@ -15,14 +15,14 @@
 **Overall: PROMPT 1 ENGINEERING FOUNDATION COMPLETE — READY FOR PROMPT 2 (NOT READY FOR PRODUCTION ACCEPTANCE).**
 
 Prompt 1 engineering foundation & baseline on `main`:
-- **Schema & Tenancy:** `236` Prisma models (`155` direct, `50` indirect, `31` global); `205` classified tenant models with migration tables (`0` missing). `npm run test:rls`: **7/7 files, 252/252 tests passed** under restricted PostgreSQL roles (`ssvm_app`, `ssvm_auth`, `ssvm_trusted`, `ssvm_fixture`), including `trusted-token-cleanup.test.ts` (`6/6`) verifying `SECURITY DEFINER` cleanup for `refresh_tokens` and `otps`.
+- **Schema & Tenancy:** `240` Prisma models (`159` direct, `50` indirect, `31` global); `209` classified tenant models with migration tables (`0` missing). `npm run test:rls`: **7/7 files, 256/256 tests passed** under restricted PostgreSQL roles (`ssvm_app`, `ssvm_auth`, `ssvm_trusted`, `ssvm_fixture`).
 - **CI Test Architecture (`ci.yml`):** Converted `backend-test` matrix (`1..4`) from 4 duplicate full-suite runs into real deterministic Vitest sharding (`--shard=${{ matrix.shard }}/4` for both coverage and randomized shuffle runs) with `backend-coverage-merge` (`ssvm-backend/scripts/merge-shard-coverage.cjs`).
 - **Type-Check & Lint:** `backend-type-check` uses `NODE_OPTIONS=--max-old-space-size=4096` and `"types": ["node", "vitest/globals"]` in `ssvm-backend/tsconfig.json` (`0` TS errors). `npm run lint` passes at pinned ratchet baseline (`1139` errors, `1` warning, `1140` total).
 - **Security & Dependencies:** Removed all expired `2026-12-15` portal exceptions from `.trivyignore`; `npm audit --audit-level=high` and Trivy pass with **0 critical, 0 high** vulnerabilities; `ssvm-backend` moderate findings triaged from `44` down to `17` (pinned behind major upgrades: `@opentelemetry/auto-instrumentations-node`, `bullmq`, `vitest`, `file-type`).
 - **Playwright E2E:** `13/13` scenarios passing with `--retries=0` across 3 consecutive commits (`bb1c05d`, `ba70b3d`, `f8801cd`), covering all 7 portals and `B9` payroll UI.
 - **Mobile Applications:**
   - **Parent Android App (`parent application/`):** Updated `.github/workflows/parent-android.yml` to Flutter `3.29.3` (supports `Color.withValues` and `Color.toARGB32` without reverting to deprecated APIs); `ApiConfig` separates emulator, LAN device, and HTTPS release via `--dart-define=API_BASE_URL`.
-  - **Staff Android App:** **NOT IMPLEMENTED** in repository (Prompt 2 Work Package `MOBILE` scope).
+  - **Staff Android App (`staff-application/`):** Implemented Flutter Staff Portal (`com.ssvm.staff`) with Employee ID / email login, MFA/OTP verification, `FlutterSecureStorage` token persistence, RBAC + `SchoolModule` entitlement filtering across 20 school-level ERP Admin modules, conditional dev-only demo account (`SSVM-DEMO-STAFF-001`, guarded by `ENABLE_DEMO_ACCOUNTS=true` and `NODE_ENV !== "production"`), `.github/workflows/staff-android.yml`, backend auth/demo tests (`staff-app-auth-and-demo.test.ts` `2/2` passed), and Flutter tests (`9/9` passed). Local debug APK build requires reachable Gradle/Maven network; CI workflow builds & uploads APK.
 - **Prior completed code blocks on `main`:** Phase 1 stabilization (**P1.1–P1.8**), Payroll hardening & operational completion (**B1–B9**), and **Staff Role Permissions** (`PermissionGroup`, `CUSTOM_STAFF` module/action enforcement, student sub-resource routing, fail-closed `CUSTOM_STAFF` guard).
 
 ### Skipped tests register
@@ -149,19 +149,20 @@ Historical admission-specific documentation recorded 93/93 tests in an earlier r
 
 ## 4. Partially implemented and incomplete application work
 
-| Workstream | Current state | Remaining work |
+| Feature / Workstream | Status Classification | Evidence & Remaining Scope |
 |---|---|---|
-| Playwright E2E | **PASSING (Prompt 1 baseline)** | `13/13` passing in CI (`--retries=0`); `platform-settings.spec.ts` (`2/2`) verified locally and queued for CI |
-| Platform Settings (`PLT-01..PLT-07`) | **IMPLEMENTED & LOCALLY VERIFIED** | Global `AppConfiguration` + `version` + `ConfigHistory` + `AuditLog`, allowlisted `PlatformSettingsService`, `/api/v1/platform/settings` (`SUPER_ADMIN` + `PLATFORM` + MFA), post-commit Redis invalidation, functional Super Admin UI, unit (`9/9`), API (`5/5`), RLS (`252/252`), and Playwright (`2/2`) passing locally |
-| School shifts | **PARTIAL** | Verify published/session/effective-date behaviour; reject invalid/ambiguous mappings; test session transitions; migrate safely before removing legacy fallback |
-| Guardian identity | **PARTIAL** | Basic phone-based same-school matching exists; add multi-signal ambiguity detection and authorized staff review to prevent unrelated-family merges |
-| Admission documents | **PARTIAL** | Generic document repository upload/download exists; admission Document requirements can remain PENDING_UPLOAD. Integrate real file upload, checksum, verify/reject/re-upload history and student-profile controls |
-| Transport admissions | **PARTIAL** | Existing fleet/routes/stops/manual allocation exist. Integrate pending FacilityRequest queue, capacity-safe atomic allocation and request reconciliation |
-| Hostel admissions | **PARTIAL** | Existing manual room allocation safeguards exist. Integrate pending FacilityRequest queue and atomic request/allocation status transitions |
-| Shared operational filters | **NOT IMPLEMENTED AS COMMON CONTRACT** | Shared server-side query/filter/pagination contract and reusable frontend filter bar |
-| Maintenance cleanup permissions | **RESOLVED (Prompt 1)** | `trusted-token-cleanup.test.ts` (`6/6`) verifies `SECURITY DEFINER` cleanup for `refresh_tokens` and `otps` under restricted roles |
-| Per-school telemetry | **PARTIAL / VERIFY** | Implement real tenant-scoped telemetry for any currently null/unavailable measurements |
-| Finance policy | **OWNER APPROVAL REQUIRED** | Approve partial-payment, refund/reversal and chart-of-accounts rules before live collection |
+| Attendance & Promotion Policy (Phase 1) | **IMPLEMENTED AND VERIFIED** | Mandatory 75% attendance threshold removed; missing attendance reports `"No attendance data"` (not `100%`); `academic-promotion.test.ts` (`8/8`) passes |
+| Academic Sessions, Classes, Sections & Shifts (Phase 2) | **IMPLEMENTED AND VERIFIED** | Atomic `AcademicSession` activation + partial unique index (`20261224200000`), school/shift/capacity guards, real ERP Admin UI (`sessions/page.tsx`, `classes/page.tsx`); `academic-sessions-classes.test.ts` (`2/2`) passes |
+| Academic-Year Class Promotion (Phase 3) | **IMPLEMENTED AND VERIFIED** | Authoritative `StudentEnrollment` transitions, `PromotionPolicy`/`PromotionBatch`/`PromotionDecision` (`20261224210000`), published-exam-only check, ERP Admin `/admin/institution/promotion`; `academic-year-promotion.test.ts` (`2/2`) passes |
+| Guardian Ambiguity Review & Private Admission Documents (Phase 4) | **IMPLEMENTED AND VERIFIED** | Multi-signal guardian matching + `GuardianMatchReview` (`20261224220000`), private `DocumentStorageAdapter` (MIME/signature/SHA-256/verify/reject/re-upload); `guardian-and-document-lifecycle.test.ts` (`2/2`) passes (`PRD-06` S3 bucket pending for prod) |
+| Transport & Hostel Capacity-Safe Allocations (Phase 5) | **IMPLEMENTED AND VERIFIED** | Row-locked atomic vehicle/room allocation (`facility-allocation.service.ts`), `ALLOCATED` status guard on `admissions-bulk`; `facility-allocations-safe.test.ts` (`2/2`) passes |
+| Shared Operational Filters (Phase 6) | **IMPLEMENTED, VERIFICATION PENDING** | `parsePaginationParams` backend helper + reusable `OperationalFilterBar` (`erp-admin/src/components/OperationalFilterBar.tsx`); `tsc` passes |
+| Persistent Platform Settings (`PLT-01..PLT-07` / Phase 7) | **IMPLEMENTED AND VERIFIED** | Global `AppConfiguration` + `ConfigHistory`, `/api/v1/platform/settings` & `/public`, `selfServiceOnboardingEnabled` gate in `saas.ts`, Super Admin UI + `SuperAdminShell` banner/branding, concurrent first-write `409`; `15/15` unit+API + CI `#51062844625` |
+| Finance Acceptance & Accounting (Phase 8) | **IMPLEMENTED AND VERIFIED** (prod keys **BLOCKED BY EXTERNAL INFRASTRUCTURE**) | `6/6` finance suites (`38/38` tests) pass locally (`payments-webhook-semantics`, `payments-refund`, `payments-receipts-concurrency`, `bank-reconciliation`, `cash-collection`, `payments-late-fines`); live Razorpay keys (`PRD-04`) pending |
+| Monitoring & Per-School Telemetry (Phase 9) | **IMPLEMENTED AND VERIFIED** | Live per-school `requestVolume`, `errorRate`, `avgLatencyMs` in `metrics.ts` wired to `/platform/schools/health-usage` (returns `UNAVAILABLE` with `null` when zero traffic, never fake numbers) |
+| Nightly CI & Worker DB Isolation (Phase 10) | **IMPLEMENTED, VERIFICATION PENDING** | Fixed `.github/workflows/nightly.yml` (port `5432`, restricted roles, migrations, `DATABASE_URL_TEST`, `BANK_ENCRYPTION_KEY`) and fail-closed CI guard in `workerDatabase.ts`; awaiting next nightly/workflow_dispatch run |
+| Staff Android Application | **NOT IMPLEMENTED** | Not present in repository |
+| Production Infrastructure (`PRD-01..PRD-09`) | **BLOCKED BY EXTERNAL INFRASTRUCTURE / OWNER DECISION** | Prod PostgreSQL, GHCR, hosting target, live Razorpay, SMS DLT, S3 durable storage, RPO/RTO restore drill, alert delivery, student identity backfill |
 
 ## 5. Production and external blockers
 

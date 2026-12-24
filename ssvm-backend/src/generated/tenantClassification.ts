@@ -3184,6 +3184,30 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "GuardianMatchReview": {
+    "model": "GuardianMatchReview",
+    "table": "guardian_match_reviews",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "HelpdeskTicket": {
     "model": "HelpdeskTicket",
     "table": "helpdesk_tickets",
@@ -5650,6 +5674,96 @@ export const TENANT_CLASSIFICATION = {
     "verification": "UNVERIFIED",
     "score": 0
   },
+  "PromotionBatch": {
+    "model": "PromotionBatch",
+    "table": "promotion_batches",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "decisions",
+        "relatedModel": "PromotionDecision",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PromotionDecision": {
+    "model": "PromotionDecision",
+    "table": "promotion_decisions",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "batch",
+        "relatedModel": "PromotionBatch",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "batchId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
+  "PromotionPolicy": {
+    "model": "PromotionPolicy",
+    "table": "promotion_policies",
+    "migrationCoverage": "PRESENT",
+    "classification": "direct",
+    "schoolIdField": "schoolId",
+    "schoolIdColumn": "schoolId",
+    "path": [],
+    "relations": [
+      {
+        "relation": "school",
+        "relatedModel": "School",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "schoolId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      }
+    ],
+    "verification": "UNVERIFIED",
+    "score": 0
+  },
   "PurchaseOrder": {
     "model": "PurchaseOrder",
     "table": "purchase_orders",
@@ -7300,6 +7414,34 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
+      },
+      {
+        "relation": "promotionPolicies",
+        "relatedModel": "PromotionPolicy",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "promotionBatches",
+        "relatedModel": "PromotionBatch",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "promotionDecisions",
+        "relatedModel": "PromotionDecision",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
+      },
+      {
+        "relation": "guardianMatchReviews",
+        "relatedModel": "GuardianMatchReview",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
       }
     ],
     "verification": "UNVERIFIED",
@@ -7552,6 +7694,13 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "many",
         "foreignKeyFields": [],
         "referencedFields": []
+      },
+      {
+        "relation": "sections",
+        "relatedModel": "Section",
+        "cardinality": "many",
+        "foreignKeyFields": [],
+        "referencedFields": []
       }
     ],
     "verification": "UNVERIFIED",
@@ -7656,6 +7805,17 @@ export const TENANT_CLASSIFICATION = {
         "cardinality": "one",
         "foreignKeyFields": [
           "classId"
+        ],
+        "referencedFields": [
+          "id"
+        ]
+      },
+      {
+        "relation": "shift",
+        "relatedModel": "SchoolShift",
+        "cardinality": "one",
+        "foreignKeyFields": [
+          "shiftId"
         ],
         "referencedFields": [
           "id"
@@ -10246,6 +10406,7 @@ export const TENANT_MODEL_NAMES = [
   "GoodsReceipt",
   "GoodsReceiptLine",
   "Guardian",
+  "GuardianMatchReview",
   "HelpdeskTicket",
   "HostelAllocation",
   "HostelRoom",
@@ -10300,6 +10461,9 @@ export const TENANT_MODEL_NAMES = [
   "PolicyVersion",
   "PostingRule",
   "PostingRuleLine",
+  "PromotionBatch",
+  "PromotionDecision",
+  "PromotionPolicy",
   "PurchaseOrder",
   "PurchaseOrderItem",
   "PurchaseRequest",
@@ -10453,6 +10617,7 @@ export const TENANT_RLS_MODELS = [
   "GoodsReceipt",
   "GoodsReceiptLine",
   "Guardian",
+  "GuardianMatchReview",
   "HelpdeskTicket",
   "HostelAllocation",
   "HostelRoom",
@@ -10507,6 +10672,9 @@ export const TENANT_RLS_MODELS = [
   "PolicyVersion",
   "PostingRule",
   "PostingRuleLine",
+  "PromotionBatch",
+  "PromotionDecision",
+  "PromotionPolicy",
   "PurchaseOrder",
   "PurchaseOrderItem",
   "PurchaseRequest",
@@ -10660,6 +10828,7 @@ export const TENANT_RLS_TABLES = [
   "GoodsReceipt",
   "GoodsReceiptLine",
   "guardians",
+  "guardian_match_reviews",
   "helpdesk_tickets",
   "hostel_allocations",
   "hostel_rooms",
@@ -10714,6 +10883,9 @@ export const TENANT_RLS_TABLES = [
   "PolicyVersion",
   "PostingRule",
   "PostingRuleLine",
+  "promotion_batches",
+  "promotion_decisions",
+  "promotion_policies",
   "purchase_orders",
   "purchase_order_items",
   "PurchaseRequest",

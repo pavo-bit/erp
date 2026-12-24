@@ -108,4 +108,39 @@ The CI workflow includes backend test shards and shuffled execution, restricted-
 
 ---
 
+## 5. Staff Android Application (`staff-application/`)
+
+The Flutter Staff Android application (`com.ssvm.staff`) connects directly to the SSVM ERP backend (`/api/v1`) and enforces school-level RBAC and `SchoolModule` entitlements.
+
+### 5.1 Local Demo Account Setup (Non-Production Only)
+Demo seeding refuses to run when `NODE_ENV=production` or `ENABLE_DEMO_ACCOUNTS` is not `"true"`. Production startup (`validateProductionSecrets`) also fails if `ENABLE_DEMO_ACCOUNTS=true` or `ALLOW_DEMO_SEED=true`.
+
+```bash
+# Enable demo seeding locally (never set in production)
+$env:ENABLE_DEMO_ACCOUNTS = "true"
+npm --prefix ssvm-backend run db:seed:demo-staff
+```
+
+Demo credentials (visible in non-production builds when `SHOW_DEMO_CREDENTIALS` is not `false`):
+- **Staff ID:** `SSVM-DEMO-STAFF-001`
+- **Password:** `SSVM@Demo2026!`
+- **School:** `SSVM Demo School` (`ERP_ADMIN`, all 11 school modules enabled)
+
+### 5.2 Flutter Verification & APK Build
+```bash
+# Resolve dependencies, analyze, and run unit/widget tests
+cd staff-application
+flutter pub get
+flutter analyze --no-pub --no-fatal-infos
+flutter test --no-pub
+
+# Debug APK (Android Emulator -> host backend on :5000)
+flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
+
+# Release APK (hides demo credentials)
+flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://api.yourdomain.com/api/v1 --dart-define=SHOW_DEMO_CREDENTIALS=false
+```
+
+---
+
 Current implementation state and commit-specific verification are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).

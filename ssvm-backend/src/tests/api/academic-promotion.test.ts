@@ -278,17 +278,54 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
       expect(data.ineligibilityReasons.some((r: string) => r.includes("Failed in"))).toBe(true);
     });
 
-    it("should flag student with low attendance (< 75%) as ineligible", async () => {
+    it("should evaluate student with low attendance (50%) as eligible (attendance never blocks promotion)", async () => {
       const res = await request(app)
-        .get(`/api/v1/academic/promote/evaluate/${studentFailingAttendanceId}`)
+        .get(`/api/v1/academic/promote/evaluate/${studentFailingAttendanceId}?minAttendance=90`)
         .set("Authorization", `Bearer ${adminAToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       const data = res.body.data;
-      expect(data.eligible).toBe(false);
+      expect(data.eligible).toBe(true);
       expect(data.attendancePercentage).toBe(50.0);
-      expect(data.ineligibilityReasons.some((r: string) => r.includes("Attendance (50%)"))).toBe(true);
+      expect(data.attendanceStatus).toBe("50%");
+      expect(data.ineligibilityReasons).toHaveLength(0);
+    });
+
+    it("should report 'No attendance data' (not 100%) when attendance records are missing and keep student eligible", async () => {
+      const noAttStudent = await prisma.student.create({
+        data: {
+          schoolId: schoolAId,
+          sectionId: section1AId,
+          admissionNo: `NOATT-${uid}`,
+          rollNo: `99-${uid}`,
+          name: "No Attendance Student",
+          isActive: true,
+        },
+      });
+      try {
+        const examSubjects = await prisma.examSubject.findMany({ where: { examId: examAId } });
+        await prisma.studentMark.createMany({
+          data: examSubjects.map((es) => ({
+            studentId: noAttStudent.id,
+            examSubjectId: es.id,
+            marksObtained: 85,
+          })),
+        });
+
+        const res = await request(app)
+          .get(`/api/v1/academic/promote/evaluate/${noAttStudent.id}`)
+          .set("Authorization", `Bearer ${adminAToken}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.totalWorkingDays).toBe(0);
+        expect(res.body.data.attendancePercentage).toBeNull();
+        expect(res.body.data.attendanceStatus).toBe("No attendance data");
+        expect(res.body.data.eligible).toBe(true);
+      } finally {
+        await prisma.studentMark.deleteMany({ where: { studentId: noAttStudent.id } });
+        await prisma.student.delete({ where: { id: noAttStudent.id } });
+      }
     });
   });
 
@@ -307,19 +344,19 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.totalRequested).toBe(3);
-      expect(res.body.promotedCount).toBe(1);
-      expect(res.body.retainedCount).toBe(2);
+      expect(res.body.promotedCount).toBe(2);
+      expect(res.body.retainedCount).toBe(1);
 
-      // Verify DB state: Student 1 sectionId updated to section2AId
+      // Verify DB state: Student 1 and Student 3 (low attendance, passing marks) promoted to section2AId
       const checkStudent1 = await prisma.student.findUnique({ where: { id: studentPassingId } });
       expect(checkStudent1?.sectionId).toBe(section2AId);
 
-      // Verify DB state: Students 2 & 3 sectionId remains in Section 1A
+      // Verify DB state: Student 2 (failing marks) remains in Section 1A
       const checkStudent2 = await prisma.student.findUnique({ where: { id: studentFailingMarksId } });
       expect(checkStudent2?.sectionId).toBe(section1AId);
 
       const checkStudent3 = await prisma.student.findUnique({ where: { id: studentFailingAttendanceId } });
-      expect(checkStudent3?.sectionId).toBe(section1AId);
+      expect(checkStudent3?.sectionId).toBe(section2AId);
 
       // Verify StudentTimeline record created for Student 1
       const timeline = await prisma.studentTimeline.findFirst({

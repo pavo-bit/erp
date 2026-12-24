@@ -719,7 +719,8 @@ router.get("/:id", authenticate, requireStudentProfileReadRole(), async (req: Au
     const absentCount = attendanceRecords.filter((a) => a.status === "ABSENT").length;
     const lateCount = attendanceRecords.filter((a) => a.status === "LATE").length;
     const attendancePercentage =
-      totalAttendance > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalAttendance) * 100) : 100;
+      totalAttendance > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalAttendance) * 100) : null;
+    const attendanceStatus = attendancePercentage !== null ? `${attendancePercentage}%` : "No attendance data";
 
     // Financial Summary
     let totalInvoiced = 0;
@@ -761,6 +762,7 @@ router.get("/:id", authenticate, requireStudentProfileReadRole(), async (req: Au
           absentDays: absentCount,
           lateDays: lateCount,
           percentage: attendancePercentage,
+          status: attendanceStatus,
         },
         feeSummary: {
           totalInvoiced,

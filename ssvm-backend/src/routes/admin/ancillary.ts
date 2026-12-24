@@ -6,6 +6,12 @@ import { requireModule } from '../../middleware/moduleGuard';
 import logger from '../../lib/logger';
 import { Role } from '@prisma/client';
 import { CampusOperationsMetaService } from '../../services/campus-operations-meta.service';
+import {
+  allocateHostelCapacitySafe,
+  checkoutHostelAllocation,
+  getStudentHostelHistory,
+  listFacilityQueue,
+} from '../../services/facility-allocation.service';
 
 const router = Router();
 
@@ -622,6 +628,83 @@ router.post('/helpdesk/tickets', async (req: AuthRequest, res: Response) => {
     res.status(201).json({ success: true, data: ticket });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// Phase 5: Hostel FacilityRequest Queue & Capacity-Safe Atomic Allocations
+router.get('/hostel/requests', requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.query.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const queue = await listFacilityQueue(schoolId, 'HOSTEL', status);
+    res.json({ success: true, data: queue });
+  } catch (err) {
+    logger.error({ err }, 'List hostel requests error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.post('/hostel/allocations/safe', requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.body.schoolId as string) : req.user!.schoolId!;
+    const { studentId, roomId, requestId, startDate } = req.body;
+    if (!schoolId || !studentId || !roomId) {
+      res.status(400).json({ success: false, error: 'schoolId, studentId, and roomId are required' });
+      return;
+    }
+    const allocation = await allocateHostelCapacitySafe({
+      schoolId,
+      studentId: String(studentId),
+      roomId: String(roomId),
+      requestId: requestId ? String(requestId) : undefined,
+      startDate: startDate ? new Date(startDate) : undefined,
+      actorId: req.user!.id,
+    });
+    res.status(201).json({ success: true, data: allocation });
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; code?: string; message?: string };
+    if (errObj.status && errObj.status >= 400 && errObj.status < 500) {
+      res.status(errObj.status).json({ success: false, error: errObj.message, code: errObj.code });
+      return;
+    }
+    logger.error({ err }, 'Safe hostel allocation error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.post('/hostel/allocations/:id/checkout', requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.body.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const status = req.body.status === 'CANCELLED' ? 'CANCELLED' : 'CHECKED_OUT';
+    const updated = await checkoutHostelAllocation({
+      schoolId,
+      allocationId: String(req.params.id),
+      status,
+      actorId: req.user!.id,
+    });
+    res.json({ success: true, data: updated });
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; message?: string };
+    if (errObj.status && errObj.status >= 400 && errObj.status < 500) {
+      res.status(errObj.status).json({ success: false, error: errObj.message });
+      return;
+    }
+    logger.error({ err }, 'Checkout hostel allocation error');
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.get('/hostel/students/:studentId/history', requireRole(Role.SUPER_ADMIN, Role.ERP_ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === Role.SUPER_ADMIN ? (req.query.schoolId as string) : req.user!.schoolId!;
+    if (!schoolId) { res.status(400).json({ success: false, error: 'School ID required' }); return; }
+    const history = await getStudentHostelHistory(schoolId, String(req.params.studentId));
+    res.json({ success: true, data: history });
+  } catch (err) {
+    logger.error({ err }, 'Student hostel history error');
+    res.status(500).json({ success: false, error: 'Server error' });
   }
 });
 

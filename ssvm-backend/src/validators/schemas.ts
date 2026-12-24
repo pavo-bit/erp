@@ -4,12 +4,17 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 extendZodWithOpenApi(z);
 export const loginSchema = z.object({
   // The existing "email" field remains backwards-compatible with every portal.
-  // Phone identifiers are accepted by the backend only for the Parent Portal.
-  email: z.string().trim().min(1, "Email or mobile number is required").max(254).refine(
-    (value) => value.includes("@")
-      ? z.string().email().safeParse(value).success
-      : /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length >= 10 && value.replace(/\D/g, "").length <= 15,
-    "Enter a valid email address or mobile number"
+  // Phone identifiers are accepted for Parent Portal; Employee IDs are accepted for Staff/Admin portals.
+  email: z.string().trim().min(1, "Email, employee ID, or mobile number is required").max(254).refine(
+    (value) => {
+      if (value.includes("@")) {
+        return z.string().email().safeParse(value).success;
+      }
+      const isPhone = /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length >= 10 && value.replace(/\D/g, "").length <= 15;
+      const isEmployeeId = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(value);
+      return isPhone || isEmployeeId;
+    },
+    "Enter a valid email address, employee ID, or mobile number"
   ).transform((value) => value.includes("@") ? value.toLowerCase() : value),
   password: z.string().min(1, "Password is required"),
   portal: z.string().optional(),

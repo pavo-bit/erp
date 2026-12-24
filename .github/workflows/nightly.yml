@@ -38,9 +38,22 @@ jobs:
       run:
         working-directory: ./ssvm-backend
     env:
-      DATABASE_URL: postgresql://postgres:nightly-postgres@localhost:5432/ssvm_test?schema=public
+      CI: "true"
+      PGPASSWORD: nightly-postgres
+      APP_DB_PASSWORD: ${{ github.run_id }}-app-nightly
+      FIXTURE_DB_PASSWORD: ${{ github.run_id }}-fixture-nightly
+      AUTH_DB_PASSWORD: ${{ github.run_id }}-auth-nightly
+      TRUSTED_DB_PASSWORD: ${{ github.run_id }}-trusted-nightly
+      GRAFANA_DB_PASSWORD: ${{ github.run_id }}-grafana-nightly
+      DATABASE_URL_TEST: postgresql://ssvm_app:${{ github.run_id }}-app-nightly@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL_TEST_FIXTURE: postgresql://ssvm_fixture:${{ github.run_id }}-fixture-nightly@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL_AUTH: postgresql://ssvm_auth:${{ github.run_id }}-auth-nightly@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL_TRUSTED: postgresql://ssvm_trusted:${{ github.run_id }}-trusted-nightly@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL: postgresql://ssvm_app:${{ github.run_id }}-app-nightly@localhost:5432/ssvm_test?schema=public
       DIRECT_URL: postgresql://postgres:nightly-postgres@localhost:5432/ssvm_test?schema=public
+      DATABASE_URL_ADMIN: postgresql://postgres:nightly-postgres@localhost:5432/postgres
       REDIS_URL: redis://localhost:6379
+      BANK_ENCRYPTION_KEY_VERSION: v1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,8 +62,26 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'ssvm-backend/package-lock.json'
       - run: npm ci
+      - name: Provision database roles and deploy migrations
+        run: |
+          psql --host localhost --username postgres --dbname ssvm_test --set=ON_ERROR_STOP=1 \
+            -v app_password="$APP_DB_PASSWORD" \
+            -v fixture_password="$FIXTURE_DB_PASSWORD" \
+            -v auth_password="$AUTH_DB_PASSWORD" \
+            -v trusted_password="$TRUSTED_DB_PASSWORD" \
+            -f scripts/db/provision-roles.sql
+          psql --host localhost --username postgres --dbname ssvm_test --set=ON_ERROR_STOP=1 \
+            -c "ALTER DATABASE ssvm_test SET app.grafana_db_password = '${GRAFANA_DB_PASSWORD}';"
+          DATABASE_URL="$DIRECT_URL" npx prisma migrate deploy
+          psql --host localhost --username postgres --dbname ssvm_test --set=ON_ERROR_STOP=1 \
+            -v app_password="$APP_DB_PASSWORD" \
+            -v fixture_password="$FIXTURE_DB_PASSWORD" \
+            -v auth_password="$AUTH_DB_PASSWORD" \
+            -v trusted_password="$TRUSTED_DB_PASSWORD" \
+            -f scripts/db/provision-roles.sql
       - name: Run shuffled suite (${{ matrix.run }}/3)
         run: |
+          export BANK_ENCRYPTION_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
           SEED=$((10000 + RANDOM % 90000))
           echo "Shuffle seed: $SEED"
           npx vitest run --sequence.shuffle --sequence.seed=$SEED

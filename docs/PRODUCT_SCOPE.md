@@ -112,7 +112,7 @@ The current product baseline includes four institutional curriculum profiles. Ea
 
 | Profile identifier | Institutional framework | Target framework | Existing product baseline |
 |---|---|---|---|
-| `STATE_BOARD` | State Education Board | State Department of Education, including Odisha BSE/CHSE contexts | Continuous evaluation, percentage marks (0–100%), configurable semester/annual examination structure and applicable attendance rules (the original baseline cites 75% as a typical threshold). |
+| `STATE_BOARD` | State Education Board | State Department of Education, including Odisha BSE/CHSE contexts | Continuous evaluation, percentage marks (0–100%), and configurable semester/annual examination structure (attendance tracking is operational/informational and does not block promotion). |
 | `CBSE` | Central Board of Secondary Education | CBSE/NCF context | The original baseline cites periodic assessments (PA1, PA2, Mid-Term and Final), an A1–E nine-point grade range, co-scholastic activities and CCE-related support. |
 | `ICSE` | Indian Certificate of Secondary Education | CISCE | The original baseline cites a 20% internal / 80% external assessment example, practical laboratory marks and grade mapping from 1 to 9. |
 | `INTERNATIONAL` | International curriculum | IB, IGCSE or Cambridge contexts | The original baseline cites criterion-referenced grading (1–7), GPA computation, formative/summative work and CAS tracking. |
@@ -595,12 +595,12 @@ A published result must not be silently overwritten. A correction or re-publicat
 
 ### 10.7 Academic promotion and retention
 
-The platform supports promotion evaluation from one class/session to the next and retention where the student does not meet the school’s approved criteria. The existing product baseline references attendance of at least 75% and passing grades in core subjects. These must be treated as configurable policy inputs and not as a universal hardcoded rule for every curriculum, class or school.
+The platform supports promotion evaluation from one class/session to the next and retention where the student does not meet the school’s approved academic criteria. Attendance recording, daily registers, and reporting remain active operational features, while attendance percentage is informational only (showing `"No attendance data"` when no records exist) and never blocks student promotion.
 
 A promotion workflow must:
 
 - Identify the source and target academic sessions/classes.
-- Evaluate the currently approved attendance and academic criteria.
+- Evaluate the school-approved academic criteria (with informational attendance context).
 - Show eligible, ineligible and exceptional cases with reasons.
 - Allow only authorised school staff to review and approve the outcome.
 - Preserve the previous session/class enrollment and result history.

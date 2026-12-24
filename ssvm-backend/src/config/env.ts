@@ -44,6 +44,7 @@ const envSchema = z.object({
   // ─── Redis (Phase 2+) ───
   REDIS_URL: z.string().optional(),
   LATE_FINE_JOB_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  ENABLE_DEMO_ACCOUNTS: z.string().optional(),
 
   // ─── Sentry (Phase 6) ───
   SENTRY_DSN: z.string().optional(),
@@ -141,6 +142,9 @@ function validateProductionSecrets(env: Env): void {
   }
   if (env.DATABASE_URL_GRAFANA && env.DATABASE_URL_GRAFANA.includes("grafana_ro_secure_pass_2026")) {
     errors.push("DATABASE_URL_GRAFANA contains the default Grafana read-only password; set GRAFANA_DB_PASSWORD");
+  }
+  if (env.ENABLE_DEMO_ACCOUNTS === "true" || process.env.ALLOW_DEMO_SEED === "true") {
+    errors.push("ENABLE_DEMO_ACCOUNTS / ALLOW_DEMO_SEED must never be enabled in production");
   }
 
   if (errors.length > 0) {

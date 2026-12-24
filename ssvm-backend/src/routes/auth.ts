@@ -175,7 +175,9 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
   try {
     const { email: loginIdentifier, password, portal } = req.body;
     const authDb = getAuthPrisma();
-    const isPhoneLogin = !loginIdentifier.includes("@");
+    const isEmailLogin = loginIdentifier.includes("@");
+    const isPhoneLogin = !isEmailLogin && portal === "parent-portal";
+    const isEmployeeIdLogin = !isEmailLogin && portal !== "parent-portal";
     const phoneDigits = isPhoneLogin ? loginIdentifier.replace(/\D/g, "") : "";
     const normalizedPhone = phoneDigits.length === 10
       ? phoneDigits
@@ -184,7 +186,11 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
         : phoneDigits.length === 12 && phoneDigits.startsWith("91")
           ? phoneDigits.slice(2)
           : "";
-    const auditIdentifier = isPhoneLogin ? `mobile-****${normalizedPhone.slice(-4)}` : loginIdentifier;
+    const auditIdentifier = isPhoneLogin
+      ? `mobile-****${normalizedPhone.slice(-4)}`
+      : isEmployeeIdLogin
+        ? `emp-${loginIdentifier.trim()}`
+        : loginIdentifier;
     const parentInclude = {
       guardian: { include: { students: true } },
       alumni: true,
@@ -195,7 +201,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
     if (isPhoneLogin) {
       // Phone sign-in is intentionally limited to the Parent Portal.
       // The exact phone must resolve to one parent account; shared/ambiguous numbers fail closed.
-      if (portal !== "parent-portal" || !/^[6-9]\d{9}$/.test(normalizedPhone)) {
+      if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
         res.status(401).json({ success: false, error: "Invalid credentials" });
         return;
       }
@@ -225,6 +231,17 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
       for (const match of userMatches) matchedParents.set(match.id, match);
       if (matchedParents.size === 1) {
         user = Array.from(matchedParents.values())[0];
+      }
+    } else if (isEmployeeIdLogin) {
+      const empId = loginIdentifier.trim();
+      if (empId.length >= 2) {
+        const empMatches = await authDb.user.findMany({
+          where: { employeeId: empId, deletedAt: null },
+          include: parentInclude,
+        });
+        if (empMatches.length === 1) {
+          user = empMatches[0];
+        }
       }
     } else {
       user = await authDb.user.findUnique({
@@ -259,6 +276,28 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
         return;
       }
     }
+    if (portal === "staff-app") {
+      if (["SUPER_ADMIN", "PARENT", "STUDENT", "ALUMNI"].includes(user.role)) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({
+          success: false,
+          error: "WRONG_PORTAL",
+          code: "WRONG_PORTAL",
+          message: "This account is not authorised for the Staff App",
+        });
+        return;
+      }
+      if (
+        user.role === "CUSTOM_STAFF" &&
+        (!user.permissionGroupId ||
+          !user.permissionGroup?.isActive ||
+          user.permissionGroup?.schoolId !== user.schoolId)
+      ) {
+        wrongPortalDenialsTotal.inc();
+        res.status(403).json({ success: false, error: "This staff account has no active permission group" });
+        return;
+      }
+    }
     if (!user.isActive) {
       await logAuthEvent(prisma, { eventType: "LOGIN_FAILURE", userId: user.id, schoolId: user.schoolId || undefined, req, success: false, failReason: "account_disabled", metadata: { identifier: auditIdentifier } });
       res.status(403).json({ success: false, error: "Account deactivated" });
@@ -267,7 +306,7 @@ router.post("/login", validate(loginSchema), async (req: AuthRequest, res: Respo
 
     // Validate portal parameter and determine audience (Block M Task 2)
     const platformPortals = ["super-admin", "platform", "saas-frontend"];
-    const schoolPortals = ["erp-admin", "teacher-portal", "student-portal", "parent-portal", "payment-portal", "school"];
+    const schoolPortals = ["erp-admin", "staff-app", "teacher-portal", "student-portal", "parent-portal", "payment-portal", "school"];
     let audience: "PLATFORM" | "SCHOOL" = user.role === "SUPER_ADMIN" ? "PLATFORM" : "SCHOOL";
 
     if (portal) {
@@ -960,7 +999,21 @@ router.get("/me", authenticate, injectCsrfToken, async (req: AuthRequest, res: R
       },
     });
     if (!user) { res.status(404).json({ success: false, error: "User not found" }); return; }
-    res.json({ success: true, data: user });
+    let schoolName: string | null = null;
+    let employeeId: string | null = null;
+    const resolvedSchoolId = req.user!.schoolId || null;
+    if (resolvedSchoolId) {
+      const ctx = await runWithTenantDatabaseTransaction(resolvedSchoolId, async (tx) => {
+        const [sch, u] = await Promise.all([
+          tx.school.findUnique({ where: { id: resolvedSchoolId }, select: { name: true } }),
+          tx.user.findUnique({ where: { id: req.user!.id }, select: { employeeId: true } }),
+        ]);
+        return { schoolName: sch?.name ?? null, employeeId: u?.employeeId ?? null };
+      });
+      schoolName = ctx.schoolName;
+      employeeId = ctx.employeeId;
+    }
+    res.json({ success: true, data: { ...user, schoolId: resolvedSchoolId, schoolName, employeeId } });
   } catch (e) {
     logger.error({ err: e }, "Me error");
     res.status(500).json({ success: false, error: "Server error" });

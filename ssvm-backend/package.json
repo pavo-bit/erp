@@ -32,6 +32,7 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:demo-staff": "tsx prisma/seed-demo-staff.ts",
     "db:studio": "prisma studio",
     "generate:openapi": "tsx src/openapi/generate.ts > openapi.json",
     "test:dr": "tsx scripts/dr-test.ts"

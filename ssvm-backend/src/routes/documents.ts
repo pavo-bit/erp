@@ -3,10 +3,21 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { fromFile } from "file-type";
-import prisma from "../lib/prisma";
+import prisma, { runWithTenantDatabaseTransaction } from "../lib/prisma";
 import { Prisma } from "@prisma/client";
 import logger from "../lib/logger";
 import { AuthRequest, authenticate, requireRole } from "../middleware/auth";
+import { createAuditLog } from "../lib/audit";
+import {
+  DocumentValidationError,
+  readPrivateAdmissionDocument,
+  storePrivateAdmissionDocument,
+} from "../lib/document-storage";
+
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 const uploadDir = path.join(process.cwd(), "uploads", "documents");
 try {
@@ -271,5 +282,275 @@ router.put("/:id/verify", authenticate, requireRole("ADMIN", "ERP_ADMIN", "SUPER
     res.status(500).json({ success: false, error: "Server error" });
   }
 });
+
+// ─── PRIVATE ADMISSION & STUDENT DOCUMENT LIFECYCLE (Document model) ───
+
+// GET /api/v1/documents/records?ownerType=STUDENT&ownerId=...
+router.get("/records", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.query.schoolId as string) : req.user!.schoolId;
+    if (!schoolId) {
+      res.status(400).json({ success: false, error: "School ID required" });
+      return;
+    }
+    const ownerType = typeof req.query.ownerType === "string" ? req.query.ownerType : undefined;
+    const ownerId = typeof req.query.ownerId === "string" ? req.query.ownerId : undefined;
+    const includeHistory = req.query.includeHistory === "true";
+
+    const records = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
+      tx.document.findMany({
+        where: {
+          schoolId,
+          ...(ownerType ? { ownerType: ownerType as "STUDENT" | "STAFF" | "ADMISSION" } : {}),
+          ...(ownerId ? { ownerId } : {}),
+          ...(includeHistory ? {} : { isLatest: true }),
+        },
+        orderBy: { createdAt: "desc" },
+      })
+    );
+    res.json({ success: true, data: records });
+  } catch (e) {
+    logger.error({ err: e }, "List document records error");
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+// POST /api/v1/documents/records/upload
+router.post(
+  "/records/upload",
+  authenticate,
+  requireRole("ADMIN", "ERP_ADMIN", "ADMISSION_MANAGER", "RECEPTIONIST", "SUPER_ADMIN"),
+  memoryUpload.single("file"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.body.schoolId as string) : req.user!.schoolId;
+      if (!schoolId) {
+        res.status(400).json({ success: false, error: "School ID required" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ success: false, error: "File is required" });
+        return;
+      }
+      const { ownerType, ownerId, category, title, previousDocumentId } = req.body;
+      if (!ownerType || !ownerId || !category) {
+        res.status(400).json({ success: false, error: "ownerType, ownerId, and category are required" });
+        return;
+      }
+
+      const stored = await storePrivateAdmissionDocument({
+        schoolId,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        buffer: req.file.buffer,
+      });
+
+      const created = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+        if (previousDocumentId) {
+          await tx.document.updateMany({
+            where: { id: String(previousDocumentId), schoolId },
+            data: { isLatest: false },
+          });
+        } else {
+          await tx.document.updateMany({
+            where: {
+              schoolId,
+              ownerType: ownerType as "STUDENT" | "STAFF" | "ADMISSION",
+              ownerId: String(ownerId),
+              category: category as never,
+              isLatest: true,
+            },
+            data: { isLatest: false },
+          });
+        }
+
+        const doc = await tx.document.create({
+          data: {
+            schoolId,
+            ownerType: ownerType as "STUDENT" | "STAFF" | "ADMISSION",
+            ownerId: String(ownerId),
+            category: category as never,
+            fileUrl: "", // Private storage key used instead of public URL
+            storageKey: stored.storageKey,
+            checksumSha256: stored.checksumSha256,
+            mimeType: stored.mimeType,
+            fileSizeBytes: stored.fileSizeBytes,
+            previousDocumentId: previousDocumentId ? String(previousDocumentId) : null,
+            isLatest: true,
+            title: title ? String(title) : req.file!.originalname,
+            uploadedBy: req.user!.id,
+            verificationStatus: previousDocumentId ? "REUPLOADED" : "VERIFICATION_PENDING",
+          },
+        });
+
+        await createAuditLog({
+          data: {
+            schoolId,
+            userId: req.user!.id,
+            action: previousDocumentId ? "ADMISSION_DOCUMENT_REUPLOADED" : "ADMISSION_DOCUMENT_UPLOADED",
+            entity: "Document",
+            entityId: doc.id,
+            details: JSON.stringify({
+              ownerType,
+              ownerId,
+              category,
+              checksumSha256: stored.checksumSha256,
+              adapter: stored.adapter,
+            }),
+          },
+        });
+
+        return doc;
+      });
+
+      res.status(201).json({ success: true, data: created });
+    } catch (e: unknown) {
+      if (e instanceof DocumentValidationError) {
+        res.status(e.statusCode).json({ success: false, error: e.message });
+        return;
+      }
+      logger.error({ err: e }, "Upload private document record error");
+      res.status(500).json({ success: false, error: "Server error" });
+    }
+  }
+);
+
+// GET /api/v1/documents/records/:id/download
+router.get("/records/:id/download", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.query.schoolId as string) : req.user!.schoolId;
+    if (!schoolId) {
+      res.status(400).json({ success: false, error: "School ID required" });
+      return;
+    }
+
+    const doc = await runWithTenantDatabaseTransaction(schoolId, async (tx) =>
+      tx.document.findFirst({ where: { id: String(req.params.id), schoolId } })
+    );
+    if (!doc || !doc.storageKey) {
+      res.status(404).json({ success: false, error: "Document not found" });
+      return;
+    }
+
+    const buffer = await readPrivateAdmissionDocument(doc.storageKey);
+    if (!buffer) {
+      res.status(404).json({ success: false, error: "Document binary not found in private storage" });
+      return;
+    }
+
+    res.setHeader("Content-Type", doc.mimeType || "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${(doc.title || "document").replace(/"/g, "")}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(buffer);
+  } catch (e) {
+    logger.error({ err: e }, "Download private document error");
+    res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+// POST /api/v1/documents/records/:id/verify
+router.post(
+  "/records/:id/verify",
+  authenticate,
+  requireRole("ADMIN", "ERP_ADMIN", "ADMISSION_MANAGER", "SUPER_ADMIN"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.body.schoolId as string) : req.user!.schoolId;
+      if (!schoolId) {
+        res.status(400).json({ success: false, error: "School ID required" });
+        return;
+      }
+
+      const updated = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+        const existing = await tx.document.findFirst({ where: { id: String(req.params.id), schoolId } });
+        if (!existing) return null;
+        const doc = await tx.document.update({
+          where: { id: existing.id },
+          data: {
+            verificationStatus: "VERIFIED",
+            verifiedById: req.user!.id,
+            verifiedAt: new Date(),
+            rejectionReason: null,
+          },
+        });
+        await createAuditLog({
+          data: {
+            schoolId,
+            userId: req.user!.id,
+            action: "ADMISSION_DOCUMENT_VERIFIED",
+            entity: "Document",
+            entityId: doc.id,
+            details: JSON.stringify({ ownerId: doc.ownerId, category: doc.category }),
+          },
+        });
+        return doc;
+      });
+
+      if (!updated) {
+        res.status(404).json({ success: false, error: "Document not found" });
+        return;
+      }
+      res.json({ success: true, data: updated });
+    } catch (e) {
+      logger.error({ err: e }, "Verify document record error");
+      res.status(500).json({ success: false, error: "Server error" });
+    }
+  }
+);
+
+// POST /api/v1/documents/records/:id/reject
+router.post(
+  "/records/:id/reject",
+  authenticate,
+  requireRole("ADMIN", "ERP_ADMIN", "ADMISSION_MANAGER", "SUPER_ADMIN"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.body.schoolId as string) : req.user!.schoolId;
+      const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "";
+      if (!schoolId) {
+        res.status(400).json({ success: false, error: "School ID required" });
+        return;
+      }
+      if (!reason) {
+        res.status(400).json({ success: false, error: "Rejection reason is required" });
+        return;
+      }
+
+      const updated = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
+        const existing = await tx.document.findFirst({ where: { id: String(req.params.id), schoolId } });
+        if (!existing) return null;
+        const doc = await tx.document.update({
+          where: { id: existing.id },
+          data: {
+            verificationStatus: "REJECTED",
+            verifiedById: req.user!.id,
+            verifiedAt: new Date(),
+            rejectionReason: reason,
+          },
+        });
+        await createAuditLog({
+          data: {
+            schoolId,
+            userId: req.user!.id,
+            action: "ADMISSION_DOCUMENT_REJECTED",
+            entity: "Document",
+            entityId: doc.id,
+            details: JSON.stringify({ ownerId: doc.ownerId, category: doc.category, reason }),
+          },
+        });
+        return doc;
+      });
+
+      if (!updated) {
+        res.status(404).json({ success: false, error: "Document not found" });
+        return;
+      }
+      res.json({ success: true, data: updated });
+    } catch (e) {
+      logger.error({ err: e }, "Reject document record error");
+      res.status(500).json({ success: false, error: "Server error" });
+    }
+  }
+);
 
 export default router;

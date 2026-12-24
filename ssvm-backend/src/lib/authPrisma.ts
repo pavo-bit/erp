@@ -22,6 +22,19 @@ function buildExtendedAuthPrisma(baseClient: PrismaClient): PrismaClient {
                 | undefined
             ) ?? [];
           }
+          if (typeof args.where?.employeeId === "string") {
+            const rows = await baseClient.$queryRawUnsafe<
+              Array<{ auth_find_staff_users_by_employee_id: unknown }>
+            >(
+              `SELECT auth_find_staff_users_by_employee_id($1::text) AS auth_find_staff_users_by_employee_id`,
+              args.where.employeeId
+            );
+            return (
+              rows[0]?.auth_find_staff_users_by_employee_id as
+                | Awaited<ReturnType<typeof query>>
+                | undefined
+            ) ?? [];
+          }
           return query(args);
         },
         async findUnique({ args, query }) {

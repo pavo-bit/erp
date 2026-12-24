@@ -12,6 +12,10 @@ import { hashPassword } from "../../middleware/auth";
 import mailService from "../mail.service";
 import logger from "../../lib/logger";
 import {
+  recordGuardianMatchReview,
+  resolveOrCreateGuardianWithSignals,
+} from "../guardian-identity.service";
+import {
   AdmissionType,
   OfflineApprovalAttestation,
   ValidatedStudentEntry,
@@ -189,12 +193,19 @@ export class AdmissionRegistrationService {
     const currentYear = new Date().getFullYear();
     const allocatedAdmissionNo = `ADM-${currentYear}-${String(seqNumber).padStart(4, "0")}`;
 
-    // 1. Resolve or Create Primary Guardian and StudentGuardian links
+    // 1. Resolve or Create Primary Guardian and StudentGuardian links (multi-signal ambiguity check)
+    const pendingGuardianReviews: Array<{
+      newGuardianId: string;
+      candidateGuardianId: string;
+      matchedPhone: string;
+      signals: Record<string, unknown>;
+    }> = [];
     const guardianId = await this.persistStudentGuardians(
       tx,
       schoolId,
       entry,
-      studentData.address
+      studentData.address,
+      pendingGuardianReviews
     );
 
     // 2. Create User Account for Student Portal (invitation-based, unusable password)
@@ -283,6 +294,13 @@ export class AdmissionRegistrationService {
 
     // Attach StudentGuardian links to canonical student ID
     await this.linkStudentGuardians(tx, schoolId, student.id, entry);
+    for (const review of pendingGuardianReviews) {
+      await recordGuardianMatchReview(tx, {
+        schoolId,
+        studentId: student.id,
+        ...review,
+      });
+    }
 
     // 4. Create Academic Enrollment and resolve shift
     await this.persistAcademicEnrollment(tx, schoolId, student.id, entry, rollNo);
@@ -473,12 +491,19 @@ export class AdmissionRegistrationService {
     const currentYear = new Date().getFullYear();
     const allocatedAdmissionNo = `ADM-${currentYear}-${String(seqNumber).padStart(4, "0")}`;
 
-    // 1. Resolve or Create Primary Guardian
+    // 1. Resolve or Create Primary Guardian (multi-signal ambiguity check)
+    const pendingGuardianReviews: Array<{
+      newGuardianId: string;
+      candidateGuardianId: string;
+      matchedPhone: string;
+      signals: Record<string, unknown>;
+    }> = [];
     const guardianId = await this.persistStudentGuardians(
       tx,
       schoolId,
       entry,
-      studentData.address
+      studentData.address,
+      pendingGuardianReviews
     );
 
     // 2. Create Student User Account (invitation-based, unusable password)
@@ -567,6 +592,13 @@ export class AdmissionRegistrationService {
 
     // Attach StudentGuardian links
     await this.linkStudentGuardians(tx, schoolId, student.id, entry);
+    for (const review of pendingGuardianReviews) {
+      await recordGuardianMatchReview(tx, {
+        schoolId,
+        studentId: student.id,
+        ...review,
+      });
+    }
 
     // 4. Create Academic Enrollment and resolve shift
     await this.persistAcademicEnrollment(tx, schoolId, student.id, entry, rollNo);
@@ -649,32 +681,38 @@ export class AdmissionRegistrationService {
     tx: any,
     schoolId: string,
     entry: ValidatedStudentEntry,
-    studentAddress?: string | null
+    studentAddress?: string | null,
+    outPendingReviews?: Array<{
+      newGuardianId: string;
+      candidateGuardianId: string;
+      matchedPhone: string;
+      signals: Record<string, unknown>;
+    }>
   ): Promise<string | null> {
     let primaryGuardianId: string | null = null;
     const primaryGrd = entry.guardians.find((g) => g.isPrimary) || entry.guardians[0];
 
     for (const g of entry.guardians) {
       const phone = g.guardian.primaryPhone.trim();
-      let guardian = await tx.guardian.findFirst({
-        where: { schoolId, primaryPhone: phone },
+      const res = await resolveOrCreateGuardianWithSignals(tx, schoolId, {
+        name: g.guardian.name,
+        primaryPhone: phone,
+        primaryEmail: g.guardian.primaryEmail || null,
+        relationship: g.relationship || g.guardian.relationship || "FATHER",
+        address: g.guardian.address || studentAddress || null,
       });
 
-      if (!guardian) {
-        guardian = await tx.guardian.create({
-          data: {
-            schoolId,
-            primaryName: g.guardian.name,
-            primaryPhone: phone,
-            primaryEmail: g.guardian.primaryEmail || null,
-            primaryRelation: g.relationship || g.guardian.relationship || "FATHER",
-            address: g.guardian.address || studentAddress || null,
-          },
+      if (res.ambiguous && res.candidateGuardianId && res.signals && outPendingReviews) {
+        outPendingReviews.push({
+          newGuardianId: res.guardianId,
+          candidateGuardianId: res.candidateGuardianId,
+          matchedPhone: phone,
+          signals: res.signals,
         });
       }
 
       if (g.isPrimary || (primaryGrd && primaryGrd.guardian.primaryPhone === phone)) {
-        primaryGuardianId = guardian.id;
+        primaryGuardianId = res.guardianId;
       }
     }
 

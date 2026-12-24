@@ -276,4 +276,56 @@ describe("PLT-01..PLT-05 — Platform Settings API, Auth, Cache & Persistence", 
     expect(resetDisplayName.value).toBe("SSVM ERP");
     expect(resetDisplayName.isOverridden).toBe(false);
   });
+
+  it("handles concurrent first-writes with 409 conflict and exposes runtime presentation + onboarding toggle", async () => {
+    const [w1, w2] = await Promise.all([
+      request(app)
+        .put("/api/v1/platform/settings")
+        .set("Authorization", `Bearer ${superAdminToken}`)
+        .send({ expectedVersion: 1, settings: { "platform.branding.displayName": "Concurrent One" } }),
+      request(app)
+        .put("/api/v1/platform/settings")
+        .set("Authorization", `Bearer ${superAdminToken}`)
+        .send({ expectedVersion: 1, settings: { "platform.branding.displayName": "Concurrent Two" } }),
+    ]);
+    expect([w1.status, w2.status].sort()).toEqual([200, 409]);
+
+    const currentVersion = w1.status === 200 ? w1.body.data.version : w2.body.data.version;
+
+    // Disable self-service onboarding & enable maintenance banner
+    const toggleRes = await request(app)
+      .put("/api/v1/platform/settings")
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({
+        expectedVersion: currentVersion,
+        settings: {
+          "platform.features.selfServiceOnboardingEnabled": false,
+          "platform.features.maintenanceBannerEnabled": true,
+          "platform.features.maintenanceBannerMessage": "Scheduled DB window",
+        },
+      });
+    expect(toggleRes.status).toBe(200);
+
+    const pubRes = await request(app).get("/api/v1/platform/settings/public");
+    expect(pubRes.status).toBe(200);
+    expect(pubRes.body.data.selfServiceOnboardingEnabled).toBe(false);
+    expect(pubRes.body.data.maintenanceBannerEnabled).toBe(true);
+    expect(pubRes.body.data.maintenanceBannerMessage).toBe("Scheduled DB window");
+
+    // Public onboarding endpoint must fail closed with 503 ONBOARDING_DISABLED
+    const csrfToken = pubRes.headers["x-csrf-token"] as string | undefined;
+    const csrfCookies = pubRes.headers["set-cookie"] as unknown as string[] | undefined;
+    let saasReq = request(app).post("/api/v1/saas/request");
+    if (csrfToken && csrfCookies?.length) {
+      saasReq = saasReq.set("Cookie", csrfCookies.join("; ")).set("x-csrf-token", csrfToken);
+    }
+    const saasRes = await saasReq.send({
+      schoolName: "Blocked School",
+      principalName: "Principal",
+      email: "blocked@example.com",
+      phone: "9999999999",
+    });
+    expect(saasRes.status, JSON.stringify(saasRes.body)).toBe(503);
+    expect(saasRes.body.code).toBe("ONBOARDING_DISABLED");
+  });
 });

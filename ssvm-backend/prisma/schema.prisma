@@ -178,6 +178,10 @@ model School {
   schoolShifts                                                          SchoolShift[]
   schoolShiftClasses                                                    SchoolShiftClass[]
   facilityRequests                                                      FacilityRequest[]
+  promotionPolicies                                                     PromotionPolicy[]
+  promotionBatches                                                      PromotionBatch[]
+  promotionDecisions                                                    PromotionDecision[]
+  guardianMatchReviews                                                  GuardianMatchReview[]
 
   @@map("schools")
 }
@@ -397,6 +401,9 @@ model AcademicSession {
   startDate                 DateTime
   endDate                   DateTime
   isCurrent                 Boolean                    @default(false)
+  status                    String                     @default("ACTIVE") // PLANNED, ACTIVE, CLOSED, ARCHIVED
+  closedAt                  DateTime?
+  closedById                String?
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   school                    School                     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -416,6 +423,7 @@ model Class {
   sessionId      String
   name           String
   sortOrder      Int             @default(0)
+  isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   assignments    Assignment[]
@@ -438,17 +446,21 @@ model Section {
   classId                   String
   name                      String
   capacity                  Int?
+  isActive                  Boolean                    @default(true)
+  shiftId                   String?
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   attendance                Attendance[]
   classTeachers             ClassTeacher[]
   class                     Class                      @relation(fields: [classId], references: [id], onDelete: Cascade)
+  shift                     SchoolShift?               @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   students                  Student[]
   teacherSubjectAssignments TeacherSubjectAssignment[]
   timetables                Timetable[]
   studentEnrollments        StudentEnrollment[]
 
   @@unique([classId, name])
+  @@index([shiftId])
   @@map("sections")
 }
 
@@ -1803,6 +1815,12 @@ model Document {
   fileUrl            String
   title              String?
   uploadedBy         String?
+  checksumSha256     String?
+  mimeType           String?
+  fileSizeBytes      Int?
+  storageKey         String?
+  previousDocumentId String?
+  isLatest           Boolean           @default(true)
   verificationStatus String            @default("UPLOADED")
   verifiedById       String?
   verifiedAt         DateTime?
@@ -1812,6 +1830,7 @@ model Document {
   school             School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, ownerType, ownerId])
+  @@index([previousDocumentId])
   @@map("documents")
 }
 
@@ -4676,6 +4695,7 @@ model SchoolShift {
   session              AcademicSession?    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   shiftClasses         SchoolShiftClass[]
   enrollments          StudentEnrollment[]
+  sections             Section[]
 
   @@unique([schoolId, sessionId, name])
   @@index([schoolId])
@@ -4758,6 +4778,113 @@ model FacilityRequest {
   @@index([schoolId, facilityType, status])
   @@index([studentId])
   @@map("facility_requests")
+}
+
+model PromotionPolicy {
+  id                        String    @id @default(cuid())
+  schoolId                  String
+  version                   Int       @default(1)
+  curriculum                String    @default("DEFAULT")
+  minimumPassingPercentage  Float     @default(33.0)
+  requireAllSubjectsPassed  Boolean   @default(true)
+  requirePublishedResults   Boolean   @default(true)
+  isActive                  Boolean   @default(true)
+  approvedById              String?
+  approvedAt                DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  school                    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, curriculum, version])
+  @@index([schoolId, isActive])
+  @@map("promotion_policies")
+}
+
+model PromotionBatch {
+  id               String              @id @default(cuid())
+  schoolId         String
+  idempotencyKey   String?
+  sourceSessionId  String
+  sourceClassId    String
+  sourceSectionId  String?
+  sourceShiftId    String?
+  targetSessionId  String?
+  targetClassId    String?
+  targetSectionId  String?
+  targetShiftId    String?
+  policyVersion    Int                 @default(1)
+  policySnapshot   String
+  actorId          String
+  approverId       String?
+  forceOverride    Boolean             @default(false)
+  overrideReason   String?
+  remarks          String?
+  status           String              @default("COMPLETED") // COMPLETED, ROLLED_BACK
+  totalRequested   Int                 @default(0)
+  promotedCount    Int                 @default(0)
+  retainedCount    Int                 @default(0)
+  graduatedCount   Int                 @default(0)
+  transferredCount Int                 @default(0)
+  withdrawnCount   Int                 @default(0)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  school           School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  decisions        PromotionDecision[]
+
+  @@unique([schoolId, idempotencyKey])
+  @@index([schoolId, createdAt])
+  @@map("promotion_batches")
+}
+
+model PromotionDecision {
+  id                   String         @id @default(cuid())
+  schoolId             String
+  batchId              String
+  studentId            String
+  sourceEnrollmentId   String?
+  targetEnrollmentId   String?
+  outcome              String         // PROMOTED, RETAINED, GRADUATED, TRANSFERRED, WITHDRAWN
+  previousRollNo       String?
+  newRollNo            String?
+  overallPercentage    Float          @default(0)
+  overallGpa           Float          @default(0)
+  attendancePercentage Float?
+  attendanceStatus     String         @default("No attendance data")
+  eligible             Boolean        @default(true)
+  overridden           Boolean        @default(false)
+  reason               String?
+  createdAt            DateTime       @default(now())
+
+  school               School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  batch                PromotionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, batchId])
+  @@index([studentId])
+  @@map("promotion_decisions")
+}
+
+model GuardianMatchReview {
+  id                  String    @id @default(cuid())
+  schoolId            String
+  studentId           String
+  newGuardianId       String
+  candidateGuardianId String
+  matchedPhone        String
+  signals             String    // JSON summary of name/email/address mismatches
+  status              String    @default("PENDING_REVIEW") // PENDING_REVIEW, LINKED_EXISTING, KEPT_SEPARATE
+  reviewedById        String?
+  reviewedAt          DateTime?
+  resolutionNote      String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  school              School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status])
+  @@index([studentId])
+  @@map("guardian_match_reviews")
 }
 
 

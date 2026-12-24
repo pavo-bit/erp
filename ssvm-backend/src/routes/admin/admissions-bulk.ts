@@ -1257,6 +1257,14 @@ router.patch("/facilities/:id/status", [authenticate], async (req: AuthRequest, 
       return;
     }
 
+    if ((status || "").toUpperCase() === "ALLOCATED") {
+      res.status(400).json({
+        success: false,
+        error: "Cannot mark a facility request ALLOCATED without creating an authoritative TransportAllocation or HostelAllocation record.",
+      });
+      return;
+    }
+
     const updated = await runWithTenantDatabaseTransaction(schoolId, async (tx) => {
       const existing = await tx.facilityRequest.findFirst({
         where: { id, schoolId },

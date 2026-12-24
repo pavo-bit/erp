@@ -7,7 +7,7 @@ import logger from "../lib/logger";
 import { ModuleRegistryService } from "../services/module-registry.service";
 import { SupportSessionService } from "../services/support-session.service";
 import { verifyUserMfaToken } from "../lib/authPrisma";
-import { register } from "../middleware/metrics";
+import { getSchoolTelemetry, register } from "../middleware/metrics";
 import { KpiRegistry, KpiResult } from "../kpi/registry";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import { z } from "zod";
@@ -127,6 +127,8 @@ router.get(
 
           const planName = (school as { subscription?: { planConfig?: { name?: string } } }).subscription?.planConfig?.name || "STANDARD";
 
+          const telemetry = getSchoolTelemetry(school.id);
+
           return {
             schoolId: school.id,
             schoolName: school.name,
@@ -136,11 +138,10 @@ router.get(
             modules: enabledModules,
             lastLogin: lastLoginUser?.lastLogin || null,
             activeUsers,
-            // Per-school HTTP telemetry is not yet attributable with sufficient
-            // confidence. Never represent missing telemetry as a measured zero.
-            requestVolume: null,
-            errorRate: null,
-            telemetryStatus: "UNAVAILABLE",
+            requestVolume: telemetry.requestVolume,
+            errorRate: telemetry.errorRate,
+            avgLatencyMs: telemetry.avgLatencyMs,
+            telemetryStatus: telemetry.telemetryStatus,
           };
         })
       );
@@ -201,6 +202,8 @@ router.get(
 
       const planName = (school as { subscription?: { planConfig?: { name?: string } } }).subscription?.planConfig?.name || "STANDARD";
 
+      const telemetry = getSchoolTelemetry(school.id);
+
       res.json({
         success: true,
         data: {
@@ -212,11 +215,10 @@ router.get(
           modules: enabledModules,
           lastLogin: lastLoginUser?.lastLogin || null,
           activeUsers,
-          // Per-school HTTP telemetry is not yet attributable with sufficient
-          // confidence. Never represent missing telemetry as a measured zero.
-          requestVolume: null,
-          errorRate: null,
-          telemetryStatus: "UNAVAILABLE",
+          requestVolume: telemetry.requestVolume,
+          errorRate: telemetry.errorRate,
+          avgLatencyMs: telemetry.avgLatencyMs,
+          telemetryStatus: telemetry.telemetryStatus,
         },
       });
     } catch (err: unknown) {
@@ -587,6 +589,17 @@ async function requirePlatformSettingsMfa(req: AuthRequest, res: Response, next:
     code: "MFA_REQUIRED",
   });
 }
+
+// Public/shared non-sensitive presentation settings (branding, maintenance banner, onboarding switch)
+router.get("/settings/public", async (_req: Request, res: Response) => {
+  try {
+    const presentation = await PlatformSettingsService.getPublicPresentation();
+    res.json({ success: true, data: presentation });
+  } catch (err: unknown) {
+    logger.error({ err }, "Failed to load public platform presentation settings");
+    res.status(500).json({ success: false, error: "Failed to load platform presentation", code: "INTERNAL_ERROR" });
+  }
+});
 
 router.get(
   "/settings",
