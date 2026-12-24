@@ -795,17 +795,21 @@ router.get("/promote/evaluate/:studentId", authenticate, requireAcademicAdmin(),
   try {
     const schoolId = req.user!.role === "SUPER_ADMIN" ? (req.query.schoolId as string) : req.user!.schoolId!;
     const studentId = req.params.studentId as string;
-    const { minPassMarks, requireAllPassed } = req.query;
+
+    if (req.query.minPassMarks !== undefined || req.query.requireAllPassed !== undefined) {
+      res.status(400).json({
+        success: false,
+        error: "Client-side promotion policy overrides are not allowed; use /api/v1/academic/promotion-policy.",
+      });
+      return;
+    }
 
     if (!schoolId) {
       res.status(400).json({ success: false, error: "School ID required" });
       return;
     }
 
-    const evaluation = await evaluateStudentForPromotion(schoolId, studentId, {
-      minimumPassingPercentage: minPassMarks ? Number(minPassMarks) : undefined,
-      requireAllSubjectsPassed: requireAllPassed !== undefined ? requireAllPassed === "true" : undefined
-    });
+    const evaluation = await evaluateStudentForPromotion(schoolId, studentId);
 
     res.json({ success: true, data: evaluation });
   } catch (e: unknown) {
@@ -837,12 +841,18 @@ const promotionPreviewSchema = z.object({
   targetClassId: z.string().min(1).optional(),
   targetSectionId: z.string().min(1).optional(),
   targetShiftId: z.string().min(1).optional(),
+  retainedTargetClassId: z.string().min(1).optional(),
+  retainedTargetSectionId: z.string().min(1).optional(),
+  retainedTargetShiftId: z.string().min(1).optional(),
   items: z
     .array(
       z.object({
         studentId: z.string().min(1),
         outcome: z.enum(["PROMOTED", "RETAINED", "GRADUATED", "TRANSFERRED", "WITHDRAWN"]).optional(),
         proposedRollNo: z.string().trim().max(32).optional(),
+        targetClassId: z.string().min(1).optional(),
+        targetSectionId: z.string().min(1).optional(),
+        targetShiftId: z.string().min(1).optional(),
       })
     )
     .optional(),
@@ -855,11 +865,15 @@ const promotionExecuteSchema = promotionPreviewSchema.extend({
         studentId: z.string().min(1),
         outcome: z.enum(["PROMOTED", "RETAINED", "GRADUATED", "TRANSFERRED", "WITHDRAWN"]).optional(),
         proposedRollNo: z.string().trim().max(32).optional(),
+        targetClassId: z.string().min(1).optional(),
+        targetSectionId: z.string().min(1).optional(),
+        targetShiftId: z.string().min(1).optional(),
       })
     )
     .min(1),
   force: z.boolean().optional(),
   overrideReason: z.string().trim().max(500).optional(),
+  approverId: z.string().min(1).optional(),
   remarks: z.string().trim().max(500).optional(),
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
 });
@@ -988,7 +1002,15 @@ router.post("/promote", authenticate, requireAcademicAdmin(), async (req: AuthRe
       return;
     }
     const schoolId = req.user!.role === "SUPER_ADMIN" ? req.body.schoolId : req.user!.schoolId!;
-    const { studentIds, targetClassId, targetSectionId, criteria, force, remarks } = req.body;
+    const { studentIds, targetClassId, targetSectionId, criteria, force, remarks, approverId } = req.body;
+
+    if (criteria !== undefined) {
+      res.status(400).json({
+        success: false,
+        error: "Client-side promotion criteria overrides are not allowed; use /api/v1/academic/promotion-policy.",
+      });
+      return;
+    }
 
     if (!schoolId) {
       res.status(400).json({ success: false, error: "School ID required" });
@@ -1008,17 +1030,17 @@ router.post("/promote", authenticate, requireAcademicAdmin(), async (req: AuthRe
       studentIds,
       targetClassId,
       targetSectionId,
-      criteria,
       force: force === true,
       remarks,
-      promotedById: req.user!.id
+      promotedById: req.user!.id,
+      approverId: typeof approverId === "string" ? approverId : undefined,
     });
 
     res.status(200).json(result);
   } catch (e: unknown) {
     const errorObj = e as { status?: number; message?: string };
-    if (errorObj.status === 404) {
-      res.status(404).json({ success: false, error: errorObj.message });
+    if (errorObj.status && errorObj.status >= 400 && errorObj.status < 500) {
+      res.status(errorObj.status).json({ success: false, error: errorObj.message });
       return;
     }
     logger.error({ err: e }, "Batch promotion error");

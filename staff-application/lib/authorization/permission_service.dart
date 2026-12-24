@@ -254,10 +254,13 @@ class PermissionService {
       return false;
     }
 
-    // 1. Check school module entitlement if this module maps to an optional SchoolModule
-    if (module.entitlementCode != null && entitlements.isNotEmpty) {
-      final match = entitlements.where((e) => e.code == module.entitlementCode).toList();
-      if (match.isNotEmpty && !match.first.isEnabled) {
+    // 1. Fail-closed school module entitlement check if this module maps to an optional SchoolModule
+    if (module.entitlementCode != null) {
+      if (entitlements.isEmpty) {
+        return false;
+      }
+      final matches = entitlements.where((e) => e.code == module.entitlementCode).toList();
+      if (matches.length != 1 || !matches.first.isEnabled) {
         return false;
       }
     }

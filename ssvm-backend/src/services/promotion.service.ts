@@ -50,10 +50,10 @@ export interface PromotionBatchRequest {
   studentIds: string[];
   targetClassId: string;
   targetSectionId: string;
-  criteria?: PromotionCriteria;
   force?: boolean;
   remarks?: string;
   promotedById?: string;
+  approverId?: string;
 }
 
 export interface PromotionResultItem {
@@ -79,6 +79,9 @@ export interface AcademicPromotionItemInput {
   studentId: string;
   outcome?: PromotionOutcome;
   proposedRollNo?: string;
+  targetClassId?: string;
+  targetSectionId?: string;
+  targetShiftId?: string;
 }
 
 export interface AcademicPromotionPreviewRequest {
@@ -91,6 +94,9 @@ export interface AcademicPromotionPreviewRequest {
   targetClassId?: string;
   targetSectionId?: string;
   targetShiftId?: string;
+  retainedTargetClassId?: string;
+  retainedTargetSectionId?: string;
+  retainedTargetShiftId?: string;
   items?: AcademicPromotionItemInput[];
 }
 
@@ -135,6 +141,63 @@ function makeHttpError(message: string, status: number, code?: string): Error & 
   err.status = status;
   if (code) err.code = code;
   return err;
+}
+
+async function verifyPromotionOverrideApprover(
+  tx: Prisma.TransactionClient,
+  schoolId: string,
+  actorId: string,
+  approverId?: string
+): Promise<string> {
+  if (!approverId || !approverId.trim()) {
+    throw makeHttpError(
+      "Exceptional forced promotion requires an independent authorized approverId (maker-checker).",
+      400
+    );
+  }
+  if (approverId.trim() === actorId) {
+    throw makeHttpError(
+      "Separation of duties violation: the initiating actor cannot approve their own forced promotion.",
+      403
+    );
+  }
+
+  const approver = await tx.user.findFirst({
+    where: {
+      id: approverId.trim(),
+      schoolId,
+      isActive: true,
+      deletedAt: null,
+    },
+    include: {
+      permissionGroup: {
+        select: { isActive: true, permissions: true },
+      },
+    },
+  });
+
+  if (!approver) {
+    throw makeHttpError(
+      "Designated promotion approver was not found or is inactive in this school.",
+      403
+    );
+  }
+
+  const hasAuthority =
+    approver.role === "ERP_ADMIN" ||
+    (approver.role === "CUSTOM_STAFF" &&
+      Boolean(approver.permissionGroup?.isActive) &&
+      (approver.permissionGroup?.permissions.includes("academics.write") ||
+        approver.permissionGroup?.permissions.includes("academics.approve")));
+
+  if (!hasAuthority) {
+    throw makeHttpError(
+      "Designated approver does not hold academic promotion approval authority.",
+      403
+    );
+  }
+
+  return approver.id;
 }
 
 export async function getActivePromotionPolicy(
@@ -259,26 +322,26 @@ async function evaluateWithClient(
   const evalClassId = enrollment?.classId ?? student.sectionRef?.classId;
   const exams = evalClassId
     ? await tx.exam.findMany({
-        where: {
-          schoolId,
-          classId: evalClassId,
-          isArchived: false,
-          ...(policy.requirePublishedResults ? { isPublished: true } : {}),
-        },
-        select: { id: true },
-      })
+      where: {
+        schoolId,
+        classId: evalClassId,
+        isArchived: false,
+        ...(policy.requirePublishedResults ? { isPublished: true } : {}),
+      },
+      select: { id: true },
+    })
     : [];
 
   const examIds = exams.map((e) => e.id);
   const marks =
     examIds.length > 0
       ? await tx.studentMark.findMany({
-          where: {
-            studentId,
-            examSubject: { examId: { in: examIds } },
-          },
-          include: { examSubject: { include: { subject: true } } },
-        })
+        where: {
+          studentId,
+          examSubject: { examId: { in: examIds } },
+        },
+        include: { examSubject: { include: { subject: true } } },
+      })
       : [];
 
   const subjectDetails: SubjectMarkDetail[] = marks.map((m) => ({
@@ -370,15 +433,9 @@ async function evaluateWithClient(
  */
 export async function evaluateStudentForPromotion(
   schoolId: string,
-  studentId: string,
-  criteria?: PromotionCriteria
+  studentId: string
 ): Promise<StudentPromotionEvaluation> {
-  const basePolicy = await getActivePromotionPolicy(schoolId);
-  const effectivePolicy: EffectivePromotionPolicy = {
-    ...basePolicy,
-    minimumPassingPercentage: criteria?.minimumPassingPercentage ?? basePolicy.minimumPassingPercentage,
-    requireAllSubjectsPassed: criteria?.requireAllSubjectsPassed ?? basePolicy.requireAllSubjectsPassed,
-  };
+  const effectivePolicy = await getActivePromotionPolicy(schoolId);
 
   return runWithTenantDatabaseTransaction(schoolId, async (tx) =>
     evaluateWithClient(tx, schoolId, studentId, effectivePolicy)
@@ -612,21 +669,42 @@ export async function executeAcademicPromotionBatch(req: AcademicPromotionExecut
 
     const ctx = await validatePromotionContext(tx, req);
 
+    let verifiedApproverId: string | null = null;
+    if (forceOverride) {
+      verifiedApproverId = await verifyPromotionOverrideApprover(
+        tx,
+        req.schoolId,
+        req.promotedById,
+        req.approverId
+      );
+    }
+
     const seenStudents = new Set<string>();
-    const usedTargetRolls = new Set<string>();
-    if (ctx.targetSession && ctx.targetSection) {
-      const existingRolls = await tx.studentEnrollment.findMany({
-        where: {
-          schoolId: req.schoolId,
-          sessionId: ctx.targetSession.id,
-          sectionId: ctx.targetSection.id,
-          status: "ACTIVE",
-        },
-        select: { rollNo: true },
-      });
-      for (const r of existingRolls) {
-        if (r.rollNo) usedTargetRolls.add(r.rollNo.trim());
+    const usedRollsBySection = new Map<string, Set<string>>();
+    const ensureSectionRollSet = async (sessionId: string, sectionId: string) => {
+      const key = `${sessionId}:${sectionId}`;
+      let set = usedRollsBySection.get(key);
+      if (!set) {
+        const existingRolls = await tx.studentEnrollment.findMany({
+          where: {
+            schoolId: req.schoolId,
+            sessionId,
+            sectionId,
+            status: "ACTIVE",
+          },
+          select: { rollNo: true },
+        });
+        set = new Set<string>();
+        for (const r of existingRolls) {
+          if (r.rollNo) set.add(r.rollNo.trim());
+        }
+        usedRollsBySection.set(key, set);
       }
+      return set;
+    };
+
+    if (ctx.targetSession && ctx.targetSection) {
+      await ensureSectionRollSet(ctx.targetSession.id, ctx.targetSection.id);
     }
 
     const batch = await tx.promotionBatch.create({
@@ -644,7 +722,7 @@ export async function executeAcademicPromotionBatch(req: AcademicPromotionExecut
         policyVersion: policy.version,
         policySnapshot: JSON.stringify(policy),
         actorId: req.promotedById,
-        approverId: req.approverId || (forceOverride ? req.promotedById : null),
+        approverId: verifiedApproverId,
         forceOverride,
         overrideReason: forceOverride ? req.overrideReason!.trim() : null,
         remarks: req.remarks || null,
@@ -705,10 +783,11 @@ export async function executeAcademicPromotionBatch(req: AcademicPromotionExecut
 
         newRollNo = item.proposedRollNo?.trim() || evalRes.rollNo;
         if (newRollNo) {
-          if (usedTargetRolls.has(newRollNo)) {
+          const usedRolls = await ensureSectionRollSet(ctx.targetSession.id, ctx.targetSection.id);
+          if (usedRolls.has(newRollNo)) {
             throw makeHttpError(`Duplicate roll number "${newRollNo}" in target section.`, 409);
           }
-          usedTargetRolls.add(newRollNo);
+          usedRolls.add(newRollNo);
         }
 
         await tx.studentEnrollment.update({
@@ -760,6 +839,110 @@ export async function executeAcademicPromotionBatch(req: AcademicPromotionExecut
         promotedCount++;
       } else if (finalOutcome === "RETAINED") {
         if (ctx.targetSession && ctx.targetSession.id !== ctx.sourceSession.id) {
+          const existingTargetEnrollment = await tx.studentEnrollment.findUnique({
+            where: { studentId_sessionId: { studentId: evalRes.studentId, sessionId: ctx.targetSession.id } },
+          });
+          if (existingTargetEnrollment) {
+            throw makeHttpError(
+              `Student ${evalRes.studentName} is already enrolled in target session ${ctx.targetSession.name}.`,
+              409
+            );
+          }
+
+          const explicitRetainedClassId = item.targetClassId || req.retainedTargetClassId;
+          const retainedClass = explicitRetainedClassId
+            ? await tx.class.findFirst({
+                where: {
+                  id: explicitRetainedClassId,
+                  schoolId: req.schoolId,
+                  sessionId: ctx.targetSession.id,
+                },
+              })
+            : await tx.class.findFirst({
+                where: {
+                  schoolId: req.schoolId,
+                  sessionId: ctx.targetSession.id,
+                  name: ctx.sourceClass.name,
+                },
+              });
+
+          if (!retainedClass) {
+            throw makeHttpError(
+              `No valid target-session class found for retained student ${evalRes.studentName} in session ${ctx.targetSession.name}.`,
+              400
+            );
+          }
+
+          const explicitRetainedSectionId = item.targetSectionId || req.retainedTargetSectionId;
+          const retainedSection = explicitRetainedSectionId
+            ? await tx.section.findFirst({
+                where: {
+                  id: explicitRetainedSectionId,
+                  classId: retainedClass.id,
+                  isActive: true,
+                  class: { schoolId: req.schoolId, sessionId: ctx.targetSession.id },
+                },
+              })
+            : evalRes.currentSectionName
+              ? await tx.section.findFirst({
+                  where: {
+                    classId: retainedClass.id,
+                    name: evalRes.currentSectionName,
+                    isActive: true,
+                    class: { schoolId: req.schoolId, sessionId: ctx.targetSession.id },
+                  },
+                })
+              : null;
+
+          if (!retainedSection) {
+            throw makeHttpError(
+              `No valid target-session section found for retained student ${evalRes.studentName} in class ${retainedClass.name} (${ctx.targetSession.name}).`,
+              400
+            );
+          }
+
+          const desiredRetainedShiftId =
+            item.targetShiftId || req.retainedTargetShiftId || retainedSection.shiftId || null;
+          let retainedShift = null;
+          if (desiredRetainedShiftId) {
+            retainedShift = await tx.schoolShift.findFirst({
+              where: { id: desiredRetainedShiftId, schoolId: req.schoolId, isActive: true },
+              include: { shiftClasses: { where: { isActive: true } } },
+            });
+            if (!retainedShift || retainedShift.publicationStatus === "ARCHIVED") {
+              throw makeHttpError("Target shift for retained student is invalid or inactive.", 400);
+            }
+            if (retainedShift.sessionId && retainedShift.sessionId !== ctx.targetSession.id) {
+              throw makeHttpError(
+                "Target shift for retained student does not belong to the target academic session.",
+                400
+              );
+            }
+            if (retainedShift.shiftClasses.length > 0) {
+              const mapped = retainedShift.shiftClasses.some(
+                (sc) => sc.classId === retainedClass.id && sc.sessionId === ctx.targetSession!.id
+              );
+              if (!mapped) {
+                throw makeHttpError(
+                  "Target shift for retained student is not mapped to the target-session class.",
+                  400
+                );
+              }
+            }
+          }
+
+          newRollNo = item.proposedRollNo?.trim() || evalRes.rollNo;
+          if (newRollNo) {
+            const usedRolls = await ensureSectionRollSet(ctx.targetSession.id, retainedSection.id);
+            if (usedRolls.has(newRollNo)) {
+              throw makeHttpError(
+                `Duplicate roll number "${newRollNo}" in target retained section ${retainedClass.name} - ${retainedSection.name}.`,
+                409
+              );
+            }
+            usedRolls.add(newRollNo);
+          }
+
           await tx.studentEnrollment.update({
             where: { id: evalRes.currentEnrollmentId },
             data: { status: "COMPLETED", endDate: now },
@@ -769,15 +952,24 @@ export async function executeAcademicPromotionBatch(req: AcademicPromotionExecut
               schoolId: req.schoolId,
               studentId: evalRes.studentId,
               sessionId: ctx.targetSession.id,
-              classId: ctx.sourceClass.id,
-              sectionId: evalRes.currentSectionId || null,
-              rollNo: evalRes.rollNo,
-              shiftId: evalRes.currentShiftId || null,
+              classId: retainedClass.id,
+              sectionId: retainedSection.id,
+              rollNo: newRollNo,
+              shiftId: retainedShift?.id ?? null,
+              shiftVersion: retainedShift?.configurationVersion ?? 1,
               status: "ACTIVE",
               startDate: ctx.targetSession.startDate,
             },
           });
           targetEnrollmentId = retainedEnrollment.id;
+
+          await tx.student.update({
+            where: { id: evalRes.studentId },
+            data: {
+              sectionId: retainedSection.id,
+              ...(newRollNo ? { rollNo: newRollNo } : {}),
+            },
+          });
         }
         await tx.studentTimeline.create({
           data: {
@@ -909,7 +1101,7 @@ export async function listPromotionBatches(schoolId: string, limit = 25) {
  * Legacy-compatible batch promotion endpoint helper; also transitions StudentEnrollment when present.
  */
 export async function promoteStudentsBatch(params: PromotionBatchRequest): Promise<PromotionBatchResponse> {
-  const { schoolId, studentIds, targetClassId, targetSectionId, criteria, remarks, promotedById } = params;
+  const { schoolId, studentIds, targetClassId, targetSectionId, remarks, promotedById, approverId } = params;
   const force = params.force === true;
 
   if (!studentIds.length) {
@@ -923,6 +1115,16 @@ export async function promoteStudentsBatch(params: PromotionBatchRequest): Promi
   }
 
   return runWithTenantDatabaseTransaction(schoolId, async (tx: Prisma.TransactionClient) => {
+    if (force) {
+      if (!promotedById) {
+        throw makeHttpError("Authenticated actor identity is required for forced promotion.", 401);
+      }
+      if (!remarks || remarks.trim().length < 5) {
+        throw makeHttpError("Forced promotion requires a meaningful remarks/reason (min 5 characters).", 400);
+      }
+      await verifyPromotionOverrideApprover(tx, schoolId, promotedById, approverId);
+    }
+
     const targetSection = await tx.section.findFirst({
       where: { id: targetSectionId, class: { id: targetClassId, schoolId } },
       include: { class: true },
@@ -943,12 +1145,7 @@ export async function promoteStudentsBatch(params: PromotionBatchRequest): Promi
       throw makeHttpError(`One or more students were not found in this school: ${missing.join(", ")}`, 404);
     }
 
-    const basePolicy = await getActivePromotionPolicy(schoolId);
-    const effectivePolicy: EffectivePromotionPolicy = {
-      ...basePolicy,
-      minimumPassingPercentage: criteria?.minimumPassingPercentage ?? basePolicy.minimumPassingPercentage,
-      requireAllSubjectsPassed: criteria?.requireAllSubjectsPassed ?? basePolicy.requireAllSubjectsPassed,
-    };
+    const effectivePolicy = await getActivePromotionPolicy(schoolId);
 
     const results: PromotionResultItem[] = [];
     let promotedCount = 0;

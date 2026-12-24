@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'authentication/auth_models.dart';
 import 'authentication/auth_service.dart';
+import 'config/api_config.dart';
 import 'core/storage/secure_storage_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/login/login_screen.dart';
@@ -9,6 +10,7 @@ import 'network/api_client.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ApiConfig.validateConfig();
   runApp(const SsvmStaffApp());
 }
 

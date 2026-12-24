@@ -11,6 +11,8 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
   let schoolAId: string;
   let schoolBId: string;
   let adminAToken: string;
+  let adminAId: string;
+  let approverAId: string;
   let teacherAToken: string;
   let adminBToken: string;
 
@@ -18,6 +20,8 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
   let sess2Id: string;
   let class1Id: string;
   let sec1Id: string;
+  let retainedClass2Id: string;
+  let retainedSec2Id: string;
   let class2Id: string;
   let sec2Id: string;
   let shift2Id: string;
@@ -33,12 +37,15 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
     schoolAId = schoolA.id;
     schoolBId = schoolB.id;
 
-    const [adminA, teacherA, adminB] = await Promise.all([
+    const [adminA, approverA, teacherA, adminB] = await Promise.all([
+      createTestUser(Role.ERP_ADMIN, schoolAId),
       createTestUser(Role.ERP_ADMIN, schoolAId),
       createTestUser(Role.TEACHER, schoolAId),
       createTestUser(Role.ERP_ADMIN, schoolBId),
     ]);
     adminAToken = adminA.token;
+    adminAId = adminA.user.id;
+    approverAId = approverA.user.id;
     teacherAToken = teacherA.token;
     adminBToken = adminB.token;
 
@@ -92,6 +99,12 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
     class1Id = c1.id;
     const s1 = await db.section.create({ data: { classId: class1Id, name: "A" } });
     sec1Id = s1.id;
+
+    // Target-session equivalent Class 5 + Section A for retained students in sess2Id
+    const rc2 = await db.class.create({ data: { schoolId: schoolAId, sessionId: sess2Id, name: "Class 5", sortOrder: 5 } });
+    retainedClass2Id = rc2.id;
+    const rs2 = await db.section.create({ data: { classId: retainedClass2Id, name: "A", shiftId: shift2Id } });
+    retainedSec2Id = rs2.id;
 
     const c2 = await db.class.create({ data: { schoolId: schoolAId, sessionId: sess2Id, name: "Class 6", sortOrder: 6 } });
     class2Id = c2.id;
@@ -222,6 +235,36 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
       });
     expect(badForceRes.status).toBe(400);
 
+    // Reject self-approval on force: true
+    const selfForceRes = await request(app)
+      .post("/api/v1/academic/promote/execute")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        sourceSessionId: sess1Id,
+        sourceClassId: class1Id,
+        force: true,
+        overrideReason: "Self approval attempt",
+        approverId: adminAId,
+        items: [{ studentId: stRetainedId, outcome: "PROMOTED" }],
+      });
+    expect(selfForceRes.status).toBe(403);
+
+    // Reject retained student pointing to source-session section/class in target session
+    const badRetainedMappingRes = await request(app)
+      .post("/api/v1/academic/promote/execute")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        sourceSessionId: sess1Id,
+        sourceClassId: class1Id,
+        targetSessionId: sess2Id,
+        targetClassId: class2Id,
+        targetSectionId: sec2Id,
+        retainedTargetClassId: class1Id,
+        retainedTargetSectionId: sec1Id,
+        items: [{ studentId: stRetainedId, outcome: "RETAINED" }],
+      });
+    expect(badRetainedMappingRes.status).toBe(400);
+
     // Reject force: true without overrideReason
     const missingReasonRes = await request(app)
       .post("/api/v1/academic/promote/execute")
@@ -325,6 +368,47 @@ describe("Phase 3 — Academic-Year Promotion & Authoritative StudentEnrollment"
     expect(newEnr?.shiftId).toBe(shift2Id);
     expect(newEnr?.shiftVersion).toBe(2);
     expect(newEnr?.rollNo).toBe("1");
+
+    // Verify retained student placed in target-session Class 5 (NOT source-session class1Id/sec1Id!)
+    const retainedOldEnr = await db.studentEnrollment.findUnique({
+      where: { studentId_sessionId: { studentId: stRetainedId, sessionId: sess1Id } },
+    });
+    expect(retainedOldEnr?.status).toBe("COMPLETED");
+    expect(retainedOldEnr?.endDate).not.toBeNull();
+
+    const retainedNewEnr = await db.studentEnrollment.findUnique({
+      where: { studentId_sessionId: { studentId: stRetainedId, sessionId: sess2Id } },
+    });
+    expect(retainedNewEnr?.status).toBe("ACTIVE");
+    expect(retainedNewEnr?.classId).toBe(retainedClass2Id);
+    expect(retainedNewEnr?.classId).not.toBe(class1Id);
+    expect(retainedNewEnr?.sectionId).toBe(retainedSec2Id);
+    expect(retainedNewEnr?.sectionId).not.toBe(sec1Id);
+    expect(retainedNewEnr?.shiftId).toBe(shift2Id);
+    expect(retainedNewEnr?.shiftVersion).toBe(2);
+
+    const retainedStudent = await db.student.findUnique({ where: { id: stRetainedId } });
+    expect(retainedStudent?.sectionId).toBe(retainedSec2Id);
+
+    // Verify stDraftOnlyId can be force-promoted only with independent approverId
+    const forcedExecRes = await request(app)
+      .post("/api/v1/academic/promote/execute")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        sourceSessionId: sess1Id,
+        sourceClassId: class1Id,
+        targetSessionId: sess2Id,
+        targetClassId: class2Id,
+        targetSectionId: sec2Id,
+        targetShiftId: shift2Id,
+        force: true,
+        overrideReason: "Verified independent academic board approval",
+        approverId: approverAId,
+        items: [{ studentId: stDraftOnlyId, outcome: "PROMOTED", proposedRollNo: "2" }],
+      });
+    expect(forcedExecRes.status).toBe(201);
+    expect(forcedExecRes.body.data.approverId).toBe(approverAId);
+    expect(forcedExecRes.body.data.actorId).toBe(adminAId);
 
     // Verify stGraduatedId completed without target-class enrollment
     const gradEnr = await db.studentEnrollment.findUnique({

@@ -103,6 +103,7 @@ const NAV_GROUPS: NavGroupDefinition[] = [
     moduleCode: "ACADEMICS",
     children: [
       { icon: "📋", label: "Admissions CRM", href: "/admin/admissions", moduleCode: "ACADEMICS" },
+      { icon: "📅", label: "Academic Sessions", href: "/admin/institution/sessions", moduleCode: "ACADEMICS" },
       { icon: "👨‍🎓", label: "Student Directory", href: "/admin/students", moduleCode: "ACADEMICS" },
       { icon: "📥", label: "Import Students", href: "/admin/students/import", moduleCode: "ACADEMICS" },
       { icon: "👨‍👩‍👧", label: "Guardians & Family", href: "/admin/students/guardians", moduleCode: "ACADEMICS" },

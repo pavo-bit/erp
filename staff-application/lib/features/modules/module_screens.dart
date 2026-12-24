@@ -130,10 +130,14 @@ class _StaffModuleScreenState extends State<StaffModuleScreen> {
         return (items: _extractList(res), summary: _asMap(res));
       case StaffModuleId.promotion:
         final batches = await ApiClient.get('/academic/promote/batches');
-        final sessions = await ApiClient.get('/academic/sessions');
+        final policy = _asMap(await ApiClient.get('/academic/promotion-policy'));
         return (
           items: _extractList(batches),
-          summary: {'sessionsCount': _extractList(sessions).length},
+          summary: {
+            'policyVersion': policy['version'] ?? 1,
+            'minPass%': policy['minimumPassingPercentage'] ?? 33,
+            'webOnly': 'Bulk promotion runs in ERP Admin Web',
+          },
         );
       case StaffModuleId.attendance:
         final res = await ApiClient.get('/attendance');
@@ -266,6 +270,164 @@ class _StaffModuleScreenState extends State<StaffModuleScreen> {
     }
   }
 
+  Future<void> _openCreateSessionDialog() async {
+    final nameCtrl = TextEditingController();
+    final startCtrl = TextEditingController(text: '2026-04-01');
+    final endCtrl = TextEditingController(text: '2027-03-31');
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        bool saving = false;
+        String? dialogErr;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Create Academic Session'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Session Name (e.g. 2027-2028)'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: startCtrl,
+                  decoration: const InputDecoration(labelText: 'Start Date (YYYY-MM-DD)'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: endCtrl,
+                  decoration: const InputDecoration(labelText: 'End Date (YYYY-MM-DD)'),
+                ),
+                if (dialogErr != null) ...[
+                  const SizedBox(height: 8),
+                  Text(dialogErr!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (nameCtrl.text.trim().isEmpty) {
+                          setDialogState(() => dialogErr = 'Session name is required.');
+                          return;
+                        }
+                        setDialogState(() {
+                          saving = true;
+                          dialogErr = null;
+                        });
+                        try {
+                          await ApiClient.post('/academic/sessions', data: {
+                            'name': nameCtrl.text.trim(),
+                            'startDate': startCtrl.text.trim(),
+                            'endDate': endCtrl.text.trim(),
+                          });
+                          if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(true);
+                        } on ApiException catch (e) {
+                          setDialogState(() {
+                            saving = false;
+                            dialogErr = e.message;
+                          });
+                        }
+                      },
+                child: Text(saving ? 'Saving...' : 'Create'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    nameCtrl.dispose();
+    startCtrl.dispose();
+    endCtrl.dispose();
+    if (created == true && mounted) await _loadData();
+  }
+
+  Future<void> _openRecordAttendanceDialog() async {
+    final studentIdCtrl = TextEditingController();
+    String status = 'PRESENT';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        bool saving = false;
+        String? dialogErr;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Record Student Attendance'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: studentIdCtrl,
+                  decoration: const InputDecoration(labelText: 'Student ID'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: status,
+                  items: const [
+                    DropdownMenuItem(value: 'PRESENT', child: Text('Present')),
+                    DropdownMenuItem(value: 'ABSENT', child: Text('Absent')),
+                    DropdownMenuItem(value: 'LATE', child: Text('Late')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => status = v);
+                  },
+                  decoration: const InputDecoration(labelText: 'Status'),
+                ),
+                if (dialogErr != null) ...[
+                  const SizedBox(height: 8),
+                  Text(dialogErr!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (studentIdCtrl.text.trim().isEmpty) {
+                          setDialogState(() => dialogErr = 'Student ID is required.');
+                          return;
+                        }
+                        setDialogState(() {
+                          saving = true;
+                          dialogErr = null;
+                        });
+                        try {
+                          await ApiClient.post('/attendance', data: {
+                            'studentId': studentIdCtrl.text.trim(),
+                            'status': status,
+                            'date': DateTime.now().toIso8601String().split('T').first,
+                          });
+                          if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(true);
+                        } on ApiException catch (e) {
+                          setDialogState(() {
+                            saving = false;
+                            dialogErr = e.message;
+                          });
+                        }
+                      },
+                child: Text(saving ? 'Saving...' : 'Submit'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    studentIdCtrl.dispose();
+    if (saved == true && mounted) await _loadData();
+  }
+
   Future<void> _openCreateNoticeDialog() async {
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
@@ -351,6 +513,18 @@ class _StaffModuleScreenState extends State<StaffModuleScreen> {
       appBar: AppBar(
         title: Text(widget.module.title),
         actions: [
+          if (widget.module.id == StaffModuleId.sessions && _hasAccess)
+            IconButton(
+              tooltip: 'Create Session',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: _openCreateSessionDialog,
+            ),
+          if (widget.module.id == StaffModuleId.attendance && _hasAccess)
+            IconButton(
+              tooltip: 'Record Attendance',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: _openRecordAttendanceDialog,
+            ),
           if (widget.module.id == StaffModuleId.notices && _hasAccess)
             IconButton(
               tooltip: 'Publish Notice',

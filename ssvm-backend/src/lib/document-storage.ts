@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getEnv } from "../config/env";
@@ -49,6 +50,13 @@ export interface StoredPrivateDocument {
 }
 
 function getPrivateLocalRoot(): string {
+  const configured = process.env.PRIVATE_DOCUMENTS_DIR?.trim();
+  if (configured) {
+    return path.resolve(configured);
+  }
+  if (process.env.NODE_ENV === "test") {
+    return path.resolve(os.tmpdir(), "ssvm-private-documents");
+  }
   return path.resolve(process.cwd(), "var", "private-documents");
 }
 
@@ -129,7 +137,7 @@ export async function storePrivateAdmissionDocument(params: {
     throw new DocumentValidationError("Invalid storage key path", 400);
   }
   fs.mkdirSync(path.dirname(absPath), { recursive: true });
-  fs.writeFileSync(absPath, params.buffer);
+  fs.writeFileSync(absPath, params.buffer, { flag: "wx" });
 
   return {
     storageKey,

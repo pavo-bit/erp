@@ -1,12 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssvm_staff_app/authentication/auth_models.dart';
 import 'package:ssvm_staff_app/authorization/permission_service.dart';
+import 'package:ssvm_staff_app/config/api_config.dart';
 
 void main() {
   group('PermissionService & RBAC/Entitlement enforcement', () {
     const allEnabled = [
       SchoolModuleEntitlement(code: 'ACADEMICS', name: 'Academics', isEnabled: true, isCore: true),
-      SchoolModuleEntitlement(code: 'FEES_FINANCE', name: 'Fees & Finance', isEnabled: true, isCore: false),
+      SchoolModuleEntitlement(code: 'FINANCE', name: 'Fees & Finance', isEnabled: true, isCore: false),
       SchoolModuleEntitlement(code: 'HR_PAYROLL', name: 'HR & Payroll', isEnabled: true, isCore: false),
       SchoolModuleEntitlement(code: 'TRANSPORT', name: 'Transport', isEnabled: true, isCore: false),
       SchoolModuleEntitlement(code: 'HOSTEL', name: 'Hostel', isEnabled: true, isCore: false),
@@ -58,6 +59,48 @@ void main() {
       );
     });
 
+    test('Missing, empty, or duplicate entitlements fail closed', () {
+      const admin = StaffUser(
+        id: 'u1',
+        email: 'admin@school.edu.in',
+        name: 'Admin',
+        role: 'ERP_ADMIN',
+        schoolId: 's1',
+      );
+      final finance = kStaffModuleCatalogue.firstWhere((m) => m.id == StaffModuleId.finance);
+
+      // Empty entitlement list -> deny
+      expect(
+        PermissionService.canAccessModule(user: admin, module: finance, entitlements: const []),
+        isFalse,
+      );
+
+      // Missing FINANCE entitlement -> deny
+      expect(
+        PermissionService.canAccessModule(
+          user: admin,
+          module: finance,
+          entitlements: const [
+            SchoolModuleEntitlement(code: 'ACADEMICS', name: 'Academics', isEnabled: true, isCore: true),
+          ],
+        ),
+        isFalse,
+      );
+
+      // Duplicate/ambiguous FINANCE entitlement -> deny
+      expect(
+        PermissionService.canAccessModule(
+          user: admin,
+          module: finance,
+          entitlements: const [
+            SchoolModuleEntitlement(code: 'FINANCE', name: 'Finance', isEnabled: true, isCore: false),
+            SchoolModuleEntitlement(code: 'FINANCE', name: 'Finance Dup', isEnabled: false, isCore: false),
+          ],
+        ),
+        isFalse,
+      );
+    });
+
     test('SUPER_ADMIN, PARENT, STUDENT, ALUMNI, and inactive users are blocked from all modules', () {
       for (final role in const ['SUPER_ADMIN', 'PARENT', 'STUDENT', 'ALUMNI']) {
         final user = StaffUser(id: 'u-$role', email: '$role@test.com', name: role, role: role);
@@ -91,6 +134,42 @@ void main() {
       expect(visibleIds, isNot(contains(StaffModuleId.finance)));
       expect(visibleIds, isNot(contains(StaffModuleId.hrPayroll)));
       expect(visibleIds, isNot(contains(StaffModuleId.settings)));
+    });
+  });
+
+  group('ApiConfig production URL and demo guards', () {
+    test('debug build defaults to emulator URL when API_BASE_URL is omitted', () {
+      expect(
+        ApiConfig.resolveBaseUrl(rawUrl: '', production: false),
+        'http://10.0.2.2:5000/api/v1',
+      );
+    });
+
+    test('release build rejects missing, invalid, or HTTP API_BASE_URL and accepts HTTPS', () {
+      expect(
+        () => ApiConfig.validateConfig(productionOverride: true, baseUrlOverride: ''),
+        throwsStateError,
+      );
+      expect(
+        () => ApiConfig.validateConfig(
+          productionOverride: true,
+          baseUrlOverride: 'http://api.school.edu.in/api/v1',
+        ),
+        throwsStateError,
+      );
+      expect(
+        ApiConfig.resolveBaseUrl(
+          rawUrl: 'https://api.school.edu.in/api/v1',
+          production: true,
+        ),
+        'https://api.school.edu.in/api/v1',
+      );
+    });
+
+    test('demo credentials are impossible in production even if SHOW_DEMO_CREDENTIALS=true', () {
+      expect(ApiConfig.isDemoDisplayAllowed(production: true, showDemoFlag: true), isFalse);
+      expect(ApiConfig.isDemoDisplayAllowed(production: false, showDemoFlag: true), isTrue);
+      expect(ApiConfig.isDemoDisplayAllowed(production: false, showDemoFlag: false), isFalse);
     });
   });
 }

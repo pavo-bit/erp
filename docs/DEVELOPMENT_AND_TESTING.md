@@ -92,6 +92,7 @@ npm --prefix ssvm-backend test
 1. **Dedicated Test Databases:** Tests connect to `ssvm_test` and automatically allocate parallel worker databases (`ssvm_test_worker_<N>`) using template databases.
 2. **Fail-Closed Runtime Role:** Tests execute under the non-superuser application role `ssvm_app` to ensure real RLS policy enforcement.
 3. **Data Teardown:** Test fixtures run in isolated transactions or execute automated cleanup in `afterEach` / `afterAll` hooks.
+4. **Private Document Test Storage:** Document lifecycle tests use an isolated temporary directory via `PRIVATE_DOCUMENTS_DIR` (`os.tmpdir()`) and clean it up in `afterAll`; `ssvm-backend/var/` is gitignored so test runs never create tracked artifacts.
 
 ## Hosted CI and evidence rules
 

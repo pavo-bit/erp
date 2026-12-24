@@ -6,3 +6,6 @@ uploads/*
 *.log
 test-run*.txt
 tsc-errors.txt
+var/
+var/private-documents/
+tmp/

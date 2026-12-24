@@ -12,6 +12,8 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
   let schoolAId: string;
   let schoolBId: string;
   let adminAToken: string;
+  let adminAId: string;
+  let approverAId: string;
 
   let sessionAId: string;
   let class1AId: string;
@@ -36,9 +38,12 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
     schoolAId = schoolA.id;
     schoolBId = schoolB.id;
 
-    // 2. Admin
+    // 2. Admin & independent approver
     const adminA = await createTestUser(Role.ERP_ADMIN, schoolAId);
+    const approverA = await createTestUser(Role.ERP_ADMIN, schoolAId);
     adminAToken = adminA.token;
+    adminAId = adminA.user.id;
+    approverAId = approverA.user.id;
 
     // 3. Academic Sessions, Classes, Sections
     const sessionA = await prisma.academicSession.create({
@@ -367,7 +372,40 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
       expect(timeline?.description).toContain("Annual General Promotion 2026");
     });
 
-    it("should allow condoned/forced promotion when force: true is specified", async () => {
+    it("should reject client-side minPassMarks / requireAllPassed overrides on legacy evaluate endpoint", async () => {
+      const overrideRes = await request(app)
+        .get(`/api/v1/academic/promote/evaluate/${studentFailingMarksId}?minPassMarks=10&requireAllPassed=false`)
+        .set("Authorization", `Bearer ${adminAToken}`);
+      expect(overrideRes.status).toBe(400);
+    });
+
+    it("should reject client-side criteria overrides on legacy POST /promote", async () => {
+      const overrideRes = await request(app)
+        .post("/api/v1/academic/promote")
+        .set("Authorization", `Bearer ${adminAToken}`)
+        .send({
+          studentIds: [studentFailingMarksId],
+          targetClassId: class2AId,
+          targetSectionId: section2AId,
+          criteria: { minimumPassingPercentage: 5, requireAllSubjectsPassed: false },
+        });
+      expect(overrideRes.status).toBe(400);
+    });
+
+    it("should enforce independent approver on forced promotion and allow condoned promotion with valid approverId", async () => {
+      const selfApproveRes = await request(app)
+        .post("/api/v1/academic/promote")
+        .set("Authorization", `Bearer ${adminAToken}`)
+        .send({
+          studentIds: [studentFailingMarksId],
+          targetClassId: class2AId,
+          targetSectionId: section2AId,
+          force: true,
+          approverId: adminAId,
+          remarks: "Self approval must fail"
+        });
+      expect(selfApproveRes.status).toBe(403);
+
       const res = await request(app)
         .post("/api/v1/academic/promote")
         .set("Authorization", `Bearer ${adminAToken}`)
@@ -376,6 +414,7 @@ describe("Student Academic Promotion Engine and Invariant Verification", () => {
           targetClassId: class2AId,
           targetSectionId: section2AId,
           force: true,
+          approverId: approverAId,
           remarks: "Principal condoned promotion on probation"
         });
 

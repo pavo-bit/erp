@@ -8,7 +8,7 @@ import '../../network/api_client.dart';
 class LoginScreen extends StatefulWidget {
   final void Function(StaffUser user, List<SchoolModuleEntitlement> entitlements)
       onLoginSuccess;
-  final bool showDemoCredentials;
+  final bool? showDemoCredentials;
   final Future<LoginOutcome> Function({
     required String identifier,
     required String password,
@@ -23,7 +23,7 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.onLoginSuccess,
-    this.showDemoCredentials = ApiConfig.showDemoCredentials,
+    this.showDemoCredentials,
     this.loginHandler,
     this.verifyMfaHandler,
     this.resetPasswordHandler,
@@ -282,7 +282,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: _mfaStep ? _buildMfaForm() : _buildLoginForm(),
                     ),
                   ),
-                  if (widget.showDemoCredentials && !_mfaStep) ...[
+                  if ((widget.showDemoCredentials ?? ApiConfig.showDemoCredentials) &&
+                      !_mfaStep) ...[
                     const SizedBox(height: 16),
                     _buildDemoCard(),
                   ],

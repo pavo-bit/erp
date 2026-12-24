@@ -1,5 +1,8 @@
 import "../db/env-setup";
-import { beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { Role } from "@prisma/client";
 import { createTestApp, createTestSchool, createTestUser, getTestPrisma } from "../helpers/testApp";
@@ -18,8 +21,14 @@ describe("Phase 4 — Guardian Multi-Signal Review & Private Document Lifecycle"
   let adminAToken: string;
   let adminBToken: string;
   let studentAId: string;
+  let tempDocRoot: string;
+  let prevDocDir: string | undefined;
 
   beforeAll(async () => {
+    prevDocDir = process.env.PRIVATE_DOCUMENTS_DIR;
+    tempDocRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ssvm-doc-lifecycle-"));
+    process.env.PRIVATE_DOCUMENTS_DIR = tempDocRoot;
+
     const [schoolA, schoolB] = await Promise.all([createTestSchool(), createTestSchool()]);
     schoolAId = schoolA.id;
     schoolBId = schoolB.id;
@@ -40,6 +49,17 @@ describe("Phase 4 — Guardian Multi-Signal Review & Private Document Lifecycle"
       },
     });
     studentAId = student.id;
+  });
+
+  afterAll(() => {
+    if (prevDocDir === undefined) {
+      delete process.env.PRIVATE_DOCUMENTS_DIR;
+    } else {
+      process.env.PRIVATE_DOCUMENTS_DIR = prevDocDir;
+    }
+    if (tempDocRoot && fs.existsSync(tempDocRoot)) {
+      fs.rmSync(tempDocRoot, { recursive: true, force: true });
+    }
   });
 
   it("detects ambiguous phone-only guardian matches without silent linking and supports staff review", async () => {

@@ -74,3 +74,8 @@ prometheus/metrics_token
 
 # Generated E2E fixture manifest (written by ssvm-backend/prisma/seed.ts)
 e2e-tests/fixtures/seed-manifest.json
+
+# Private document storage & temporary test artifacts
+ssvm-backend/var/
+**/var/private-documents/
+tmp-test-storage/

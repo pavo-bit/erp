@@ -162,7 +162,7 @@ void main() {
         SchoolModuleEntitlement(code: 'ACADEMICS', name: 'Academics', isEnabled: true, isCore: true),
         SchoolModuleEntitlement(code: 'ATTENDANCE', name: 'Attendance', isEnabled: true, isCore: false),
         SchoolModuleEntitlement(code: 'EXAMS', name: 'Exams', isEnabled: true, isCore: false),
-        SchoolModuleEntitlement(code: 'FEES_FINANCE', name: 'Finance', isEnabled: true, isCore: false),
+        SchoolModuleEntitlement(code: 'FINANCE', name: 'Finance', isEnabled: true, isCore: false),
       ];
 
       await tester.pumpWidget(
